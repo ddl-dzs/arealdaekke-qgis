@@ -1,0 +1,14 @@
+name: test
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo bash scripts/opsaetning.sh
+      - run: bash scripts/test.sh
+      - run: /usr/bin/python3.12 scripts/byg_zip.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arealdaekke-plugin
+          path: dist/*.zip
