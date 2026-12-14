@@ -38,8 +38,10 @@ def del_flade_og_linje(ved, res, k):
     if n:
         areal = np.bincount(lab.ravel())[1:] * res * res
         flade = np.isin(lab, np.flatnonzero(areal >= k["skov_min_areal_m2"]) + 1)
-    linje = ved & ~bred
-    linje &= ~ndimage.binary_dilation(flade, structure=_cirkel(1))
+    # Alt, der ikke er skov/krat-flade, indgår i linjerne. Tidligere blev brede klumper
+    # (> hegn_max_bredde, men < skov_min_areal) smidt helt væk, så en trægruppe i et
+    # læhegn klippede hegnet over.
+    linje = ved & ~ndimage.binary_dilation(flade, structure=_cirkel(1))
     return flade, linje
 
 
@@ -67,7 +69,7 @@ def skelet(maske):
             return img[1:-1, 1:-1].astype(bool)
 
 
-def skelet_til_linjer(sk, grid, min_laengde, udglatning=0.0):
+def skelet_til_linjer(sk, grid, min_laengde, udglatning=0.0, spore_max=0.0):
     """Skeletceller -> LineStrings i kortkoordinater (8-naboskab, uden dobbelte
     diagonaler), sammensat og filtreret på længde."""
     rr, cc = np.nonzero(sk)
@@ -88,9 +90,46 @@ def skelet_til_linjer(sk, grid, min_laengde, udglatning=0.0):
         return []
     flettet = shapely.line_merge(MultiLineString(seg))
     linjer = list(getattr(flettet, "geoms", [flettet]))
+    if spore_max > 0:
+        linjer = beskaer_sporer(linjer, spore_max)
     if udglatning > 0:
         linjer = [l.simplify(udglatning) for l in linjer]
     return [l for l in linjer if l.length >= min_laengde]
+
+
+def beskaer_sporer(linjer, spore_max, runder=10):
+    """Fjern korte sidegrene (sporer) fra et skelet og flet igen. Et skelet af en bred hæk
+    har mange små sidegrene; hver af dem deler hovedlinjen i stykker, som derefter kan
+    falde under minimumslængden. En spore er en linje med en fri ende, hvis anden ende
+    rammer et knudepunkt (>= 3 linjer), og som er kortere end spore_max."""
+    def nk(p):
+        return (round(p[0], 3), round(p[1], 3))
+
+    for _ in range(runder):
+        grad = {}
+        for l in linjer:
+            for p in (l.coords[0], l.coords[-1]):
+                grad[nk(p)] = grad.get(nk(p), 0) + 1
+        # Pr. knudepunkt fjernes kun den korteste frie gren pr. runde. Ellers ville også
+        # hovedlinjens sidste stykke (fri ende, men ikke en sidegren) blive fjernet.
+        kandidat = {}
+        for i, l in enumerate(linjer):
+            a, b = nk(l.coords[0]), nk(l.coords[-1])
+            if l.length >= spore_max or min(grad[a], grad[b]) != 1:
+                continue
+            knude = a if grad[a] >= 3 else (b if grad[b] >= 3 else None)
+            if knude is not None and (knude not in kandidat
+                                      or l.length < linjer[kandidat[knude]].length):
+                kandidat[knude] = i
+        if not kandidat:
+            return linjer
+        fjern = set(kandidat.values())
+        behold = [l for i, l in enumerate(linjer) if i not in fjern]
+        if not behold:
+            return linjer
+        flettet = shapely.line_merge(MultiLineString(behold))
+        linjer = list(getattr(flettet, "geoms", [flettet]))
+    return linjer
 
 
 def mindste_rute(omkostning, start, slut):

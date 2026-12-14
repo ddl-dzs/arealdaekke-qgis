@@ -7,7 +7,7 @@ levesteder og bør justeres efter faglig vurdering. Alle værdier skrives i Exce
 ("Om analysen"), så en kørsel kan genskabes. Ingen imports.
 """
 
-KONTEKST_VERSION = "1.0"
+KONTEKST_VERSION = "1.1"
 KONTEKST_VERSION_FIL = KONTEKST_VERSION.replace(".", "_")
 
 MILJOEPORTAL_WFS = "https://arealeditering-dist-geo.miljoeportal.dk/geoserver/wfs"
@@ -35,7 +35,8 @@ K = {
     "hegn_min_hoejde": 1.5,        # vedplanter mindst så høje (m)
     "hegn_ndvi_min": 0.05,         # og mindst denne NDVI (bladløse vedplanter i forårsfoto)
     "hegn_max_bredde_m": 15.0,     # bredere = skov/krat (flade), smallere = linje
-    "hegn_min_laengde_m": 25.0,    # kortere linjestykker ignoreres
+    "hegn_min_laengde_m": 25.0,
+    "hegn_spore_max_m": 12.0,        # sidegrene i skelettet kortere end dette fjernes    # kortere linjestykker ignoreres
     "skov_min_areal_m2": 5000.0,   # sammenhængende vedplanter = skov/krat (habitat)
     "linje_udglatning_m": 1.5,
     # Forslag til nye ledelinjer

@@ -1,4 +1,4 @@
-# Arealdække – QGIS-plugin (v6.1.1)
+# Arealdække – QGIS-plugin (v6.2)
 
 Arealfordeling pr. ejendom set oppefra – bygning, befæstet, græs, hæk/bede/bytræer,
 krat og trægrupper, store træer og vand – ud fra åbne data fra Datafordeleren
@@ -9,7 +9,7 @@ QGIS' Værktøjskasse, med lagene lagt direkte i projektet.
 ## Installation i QGIS (3.28 eller nyere)
 
 1. *Plugins → Administrér og installér plugins → Installér fra ZIP* → vælg
-   `arealdaekke_v6_1_1.zip`.
+   `arealdaekke_v6_2.zip`.
 2. Plugin'et bruger scipy, shapely (2.x) og openpyxl. Mangler en af dem, siger værktøjet
    det. Installér dem (Windows) i **OSGeo4W Shell** fra Start-menuen:
    ```bash
@@ -62,7 +62,7 @@ Uden nøgle bruges kun Miljøportalen (værktøjet siger det i loggen).
   rute uden om bygninger/befæstet), beplant skel.
 - **Bindinger** (§3, fredning, Natura 2000, beskyttelseslinjer).
 
-Resultat ved siden af arealdække-filen: `<navn>_naturkontekst_v1_0.gpkg` og `.xlsx`
+Resultat ved siden af arealdække-filen: `<navn>_naturkontekst_v1_1.gpkg` og `.xlsx`
 (ark: Nærmeste habitater, Trædesten, Forslag til ledelinjer, Bindinger, Om analysen).
 Rækkevidder og trædestenstiltag pr. artsgruppe står i `kontekst_parametre.py`; de er
 faglige skøn, som bør vurderes og tilpasses i den konkrete sag.

@@ -113,10 +113,51 @@ def test_koer_kontekst_skriver_filer(tmp_path):
             return []
 
     f = kontekst.koer_kontekst(sti, mp=FalskMP(), log=lambda *_: None)
-    assert os.path.basename(f["xlsx"]) == "CAMP_naturkontekst_v1_0.xlsx"
+    assert os.path.basename(f["xlsx"]) == "CAMP_naturkontekst_v1_1.xlsx"
     lag = geo.lagnavne_i_fil(f["gpkg"])
     for navn in ("habitater", "ledelinjer", "buffere", "matrikel", "bindinger_linjer"):
         assert navn in lag, navn
     from openpyxl import load_workbook
     wb = load_workbook(f["xlsx"])
     assert wb.sheetnames[:2] == ["Nærmeste habitater", "Trædesten"]
+
+
+def test_hegn_med_traegruppe_og_sidegrene_er_et_hegn():
+    # Et læhegn med en trægruppe (25 x 25 m: for bred til en hæk, for lille til skov)
+    # og små udløbere skal give ét sammenhængende hegn, ikke stumper.
+    g = geo.Grid(0, 200, 0.8, 250, 250)
+    ndsm = np.zeros(g.shape, np.float32)
+    ndvi = np.full(g.shape, 0.3, np.float32)
+    ndsm[100:107, 20:230] = 4.0                  # hegn ca. 5,6 m bredt, 168 m langt
+    ndsm[88:119, 110:141] = 9.0                  # trægruppe midt i hegnet
+    for c in range(30, 220, 15):                 # buskede udløbere (sporer)
+        ndsm[107:112, c:c + 3] = 2.0
+    ved = led.vedplanter_maske(ndsm, ndvi, np.zeros(g.shape, bool), K)
+    flade, linje_ = led.del_flade_og_linje(ved, g.a, K)
+    linjer = led.skelet_til_linjer(led.skelet(linje_), g, K["hegn_min_laengde_m"], 1.0,
+                                   K["hegn_spore_max_m"])
+    assert len(linjer) == 1, [round(l.length) for l in linjer]
+    assert linjer[0].length == pytest.approx(166, abs=10)
+
+
+def test_hegn_paa_pladsen_er_ikke_ledelinjer():
+    # Hækken stikker ind over skellet: kun stykket udenfor er landskabets ledelinje
+    hegn = [LineString([(-100, 50), (150, 50)])]
+    l = kontekst.saml_ledelinjer({}, {}, hegn, [], PLADS.buffer(1000), PLADS)
+    assert len(l) == 1 and l[0]["geometry"].length == pytest.approx(101, abs=1)
+    # og hække helt inde på pladsen giver ingen "luk hul"-forslag
+    inde = [linje("Hæk, læhegn eller trærække", (20, 20), (60, 20)),
+            linje("Hæk, læhegn eller trærække", (90, 20), (150, 20))]
+    assert kontekst.forslag_huller(PLADS, inde, [], AREAL) == []
+
+
+def test_rute_over_eksisterende_beplantning_foreslaas_ikke():
+    l = [linje("Hæk, læhegn eller trærække", (-200, 50), (0, 50)),
+         linje("Hæk, læhegn eller trærække", (200, 50), (400, 50))]
+    # Krat langs hele sydskellet og op ad begge gavle: forbindelsen findes allerede
+    krat = box(0, 0, 200, 8).union(box(0, 0, 8, 60)).union(box(192, 0, 200, 60))
+    areal = [{"kode": 3, "geometry": krat},
+             {"kode": 4, "geometry": PLADS.difference(krat).difference(box(80, 30, 120, 70))},
+             {"kode": 1, "geometry": box(80, 30, 120, 70)}]
+    f = kontekst.forslag_gennem_pladsen(PLADS, areal, l, [])
+    assert sum(x["laengde_m"] for x in f) < 20, [x["laengde_m"] for x in f]

@@ -142,7 +142,7 @@ def find_hegn(df, valgte_lag, zone, log=print, afbrudt=_ingen):
     ved = led.vedplanter_maske(ndsm, ndvi, geo.rasteriser(byg, grid), K) & zone_maske
     flade, linje = led.del_flade_og_linje(ved, res, K)
     linjer = led.skelet_til_linjer(led.skelet(linje), grid, K["hegn_min_laengde_m"],
-                                   K["linje_udglatning_m"])
+                                   K["linje_udglatning_m"], K["hegn_spore_max_m"])
     flader = [g for g, v in geo.polygoniser_raster(flade.astype(np.uint8), flade, grid) if v == 1]
     flader = [f.simplify(K["linje_udglatning_m"]) for f in flader]
     log(f"  Fundet: {len(linjer)} hække/læhegn/trærækker, {len(flader)} skov- og kratflader")
@@ -175,12 +175,18 @@ def saml_habitater(mp, gd, flader_hm, zone):
     return ud
 
 
-def saml_ledelinjer(mp, gd, hegn, habitater, zone):
-    """Ledelinjer i zonen: [{"type", "kilde", "laengde_m", "geometry"}]."""
+def saml_ledelinjer(mp, gd, hegn, habitater, zone, plads=None):
+    """Ledelinjer i zonen: [{"type", "kilde", "laengde_m", "geometry"}]. Hække fundet i
+    højdemodellen klippes ved skellet: beplantningen på selve pladsen står i arealdækket
+    (Krat og trægrupper, Store træer, Hæk) og er ikke landskabets ledelinjer."""
     ud = []
+    inde = plads.buffer(-1.0) if plads is not None else None
 
-    def tilfoej(typ, kilde, g):
-        for l in _linjer(g.intersection(zone)):
+    def tilfoej(typ, kilde, g, klip=False):
+        g = g.intersection(zone)
+        if klip and inde is not None and not inde.is_empty:
+            g = g.difference(inde)
+        for l in _linjer(g):
             if l.length >= 1:
                 ud.append({"type": typ, "kilde": kilde, "laengde_m": round(l.length, 1),
                            "geometry": l})
@@ -192,7 +198,7 @@ def saml_ledelinjer(mp, gd, hegn, habitater, zone):
     for o in (gd or {}).get("vandloeb", []):
         tilfoej("Vandløb", "GeoDanmark", o["geometry"])
     for l in hegn or []:
-        tilfoej("Hæk, læhegn eller trærække", "Højdemodel og ortofoto", l)
+        tilfoej("Hæk, læhegn eller trærække", "Højdemodel og ortofoto", l, klip=True)
     skov = [h["geometry"] for h in habitater if h["kategori"] == "Skov og større krat"]
     if skov:
         tilfoej("Skovbryn", "Kant af skov og krat", unary_union(skov).boundary)
@@ -330,8 +336,10 @@ def forslag_huller(plads, ledelinjer, habitater, areal=None):
              if o["kode"] in (3, 7, 8)]
     skel = plads.boundary                  # kun når der ikke er andet at koble på
     ud, set_ = [], []
+    inde = plads.buffer(-2.0)
+    daekket = _daekket(areal, [])
     for i, p in _endepunkter(ledelinjer):
-        if not p.intersects(zone):
+        if not p.intersects(zone) or p.within(inde):
             continue
         bedst = None
         for j, g, typ in maal:
@@ -348,6 +356,8 @@ def forslag_huller(plads, ledelinjer, habitater, areal=None):
         linje = LineString(nearest_points(p, bedst[1]))
         if not linje.intersects(plads.buffer(K["naer_skel_m"])):
             continue
+        if daekket is not None and linje.difference(daekket).length < 3.0:
+            continue                       # hullet er allerede beplantet
         if any(linje.distance(s) < 5 for s in set_):
             continue
         set_.append(linje)
@@ -409,19 +419,39 @@ def forslag_gennem_pladsen(plads, areal, ledelinjer, habitater, c=None):
         j = int(np.argmin((fri[:, 0] - r) ** 2 + (fri[:, 1] - c_) ** 2))
         celler.append((int(fri[j, 0]), int(fri[j, 1])))
     d, rute = led.rutenet(omk, celler)
-    ud = []
+    daekket = _daekket(areal, ledelinjer)
+    ud, vist = [], None
     for i, j in led.mst(d):
         celle_sti = rute(i, j)
         linje = led.celler_til_linje(celle_sti, grid, 1.0) if celle_sti else None
-        if linje is None or linje.length < K["skel_forslag_min_m"]:
+        if linje is None:
             continue
-        ud.append({"type": "Ny ledelinje gennem pladsen", "laengde_m": round(linje.length, 1),
-                   "forbinder": f"{indg[i][1]} ↔ {indg[j][1]}", "artsgrupper": HJAELPER,
-                   "begrundelse": ("Forbinder to steder, hvor ledelinjer eller levesteder "
-                                   "rammer skellet. Ruten følger helst skel, eksisterende "
-                                   "beplantning og græs og undgår bygninger og befæstet."),
-                   "geometry": linje})
+        # Kun de stykker af ruten, hvor der ikke allerede er vedplanter eller en
+        # ledelinje, er et forslag; resten af ruten findes allerede.
+        mangler = linje.difference(daekket) if daekket is not None else linje
+        if vist is not None:
+            mangler = mangler.difference(vist)
+        for stk in _linjer(shapely.line_merge(mangler) if not mangler.is_empty else mangler):
+            if stk.length < K["skel_forslag_min_m"]:
+                continue
+            vist = stk.buffer(3.0) if vist is None else vist.union(stk.buffer(3.0))
+            ud.append({"type": "Ny ledelinje gennem pladsen",
+                       "laengde_m": round(stk.length, 1),
+                       "forbinder": f"{indg[i][1]} ↔ {indg[j][1]}", "artsgrupper": HJAELPER,
+                       "begrundelse": ("Mangler i den billigste forbindelse gennem pladsen "
+                                       "mellem to steder, hvor ledelinjer eller levesteder "
+                                       "rammer skellet. Resten af forbindelsen findes "
+                                       "allerede som beplantning. Ruten undgår bygninger "
+                                       "og befæstet."),
+                       "geometry": stk})
     return ud
+
+
+def _daekket(areal, ledelinjer):
+    """Flade, der allerede har vedplanter (arealdækkets kode 3, 7, 8) eller en ledelinje."""
+    g = [o["geometry"].buffer(1.0) for o in (areal or []) if o["kode"] in (3, 7, 8)]
+    g += [l["geometry"].buffer(3.0) for l in (ledelinjer or [])]
+    return unary_union(g) if g else None
 
 
 def forslag_skel(plads, areal, ledelinjer, habitater):
@@ -522,7 +552,7 @@ def koer_kontekst(gpkg_sti, df=None, mp=None, log=print, trin=None, afbrudt=None
             "over. Kun Miljøportalens data bruges.")
     tjek(60)
     habitater = saml_habitater(mpd, gd, flader, zone)
-    linjer = saml_ledelinjer(mpd, gd, hegn, habitater, zone)
+    linjer = saml_ledelinjer(mpd, gd, hegn, habitater, zone, plads)
     naermeste = naermeste_habitater(plads, habitater)
     ts, forbindelser = traedesten(plads, habitater, linjer)
     tjek(75)
