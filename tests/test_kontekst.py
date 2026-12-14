@@ -113,13 +113,14 @@ def test_koer_kontekst_skriver_filer(tmp_path):
             return []
 
     f = kontekst.koer_kontekst(sti, mp=FalskMP(), log=lambda *_: None)
-    assert os.path.basename(f["xlsx"]) == "CAMP_naturkontekst_v1_1.xlsx"
+    assert os.path.basename(f["xlsx"]) == "CAMP_naturkontekst_v1_2.xlsx"
     lag = geo.lagnavne_i_fil(f["gpkg"])
     for navn in ("habitater", "ledelinjer", "buffere", "matrikel", "bindinger_linjer"):
         assert navn in lag, navn
     from openpyxl import load_workbook
     wb = load_workbook(f["xlsx"])
-    assert wb.sheetnames[:2] == ["Nærmeste habitater", "Trædesten"]
+    assert wb.sheetnames[:3] == ["Trædestensmatrix", "Nærmeste habitater",
+                                 "Trædesten pr. artsgruppe"]
 
 
 def test_hegn_med_traegruppe_og_sidegrene_er_et_hegn():
@@ -161,3 +162,21 @@ def test_rute_over_eksisterende_beplantning_foreslaas_ikke():
              {"kode": 1, "geometry": box(80, 30, 120, 70)}]
     f = kontekst.forslag_gennem_pladsen(PLADS, areal, l, [])
     assert sum(x["laengde_m"] for x in f) < 20, [x["laengde_m"] for x in f]
+
+
+def test_traedestensmatrix():
+    hab_ = [hab("Overdrev og hede", box(-600, 0, -500, 100)),       # 500 m væk
+            hab("Skov og større krat", box(0, 120, 200, 300)),       # 20 m væk
+            hab("Skov og større krat", box(0, -400, 200, -200))]     # 200 m væk, modsat
+    led_ = [linje("Hæk, læhegn eller trærække", (-200, 50), (0, 50))]
+    m = kontekst.traedestensmatrix(PLADS, AREAL, hab_, led_)
+    r = {x["Levestedstype"].split(" (")[0].split(",")[0]: x for x in m}
+    assert r["Tørt"]["Status i omgivelserne (forslag)"] == "Kun 300 m – 1 km"
+    assert r["Tørt"]["Kort afstand (≤ 300 m)"] == "Ingen registreret"
+    assert r["Tørt"]["Nærmeste"] == "500 m mod V"
+    assert r["Skov"]["Status i omgivelserne (forslag)"] == "Findes ≤ 300 m"
+    # To skovstykker på hver side, 320 m fra hinanden: adskilte inden for 300 m
+    assert "2 adskilte grupper" in r["Skov"]["Kort afstand (≤ 300 m)"]
+    assert r["Vand"]["Status i omgivelserne (forslag)"] == "Mangler ≤ 1 km"
+    assert r["Ledelinjer"]["Status i omgivelserne (forslag)"] == "Findes ved skellet"
+    assert r["Tørt"]["På pladsen i dag"].startswith("1,84 ha græs")

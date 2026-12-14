@@ -7,7 +7,7 @@ levesteder og bør justeres efter faglig vurdering. Alle værdier skrives i Exce
 ("Om analysen"), så en kørsel kan genskabes. Ingen imports.
 """
 
-KONTEKST_VERSION = "1.1"
+KONTEKST_VERSION = "1.2"
 KONTEKST_VERSION_FIL = KONTEKST_VERSION.replace(".", "_")
 
 MILJOEPORTAL_WFS = "https://arealeditering-dist-geo.miljoeportal.dk/geoserver/wfs"
@@ -102,3 +102,62 @@ ARTSGRUPPER = [
 ]
 
 FORSLAG_FARVE = (230, 120, 0)
+
+# -----------------------------------------------------------------------------
+# Trædestensmatrix (første ark i Excel): levestedstype x afstandsklasse.
+# Afstandsklasser (vejledende; fourageringsafstand stiger med kropsstørrelse):
+#   Kort (<= 300 m): små solitære bier (typisk 100-300 m; Gathmann & Tscharntke 2002,
+#     Greenleaf et al. 2007, Zurbuchen et al. 2010); paddernes landlevested ligger
+#     overvejende inden for ca. 300 m af vandhullet (Semlitsch & Bodie 2003).
+#   Mellem (<= 1 km): humlebier (flere hundrede m til 1-1,5 km; Knight et al. 2005,
+#     Osborne et al. 2008), dagsommerfugle, paddernes spredning, pindsvin, flagermus.
+# -----------------------------------------------------------------------------
+AFSTANDSKLASSER = [
+    {"afstand_m": 300, "navn": "Kort afstand (≤ 300 m)",
+     "arter": "små solitære bier; paddernes landlevested"},
+    {"afstand_m": 1000, "navn": "Mellem afstand (≤ 1 km)",
+     "arter": "humlebier og større solitære bier, dagsommerfugle, paddernes spredning, "
+              "pindsvin og småfugle i krat, flagermus"},
+]
+
+# habitater: kategorier i HABITATER; paa_pladsen: arealdækkets koder, der er det
+# nærmeste, arealdækket kan sige om typen på selve pladsen.
+LEVESTEDSTYPER = [
+    {"navn": "Tørt, åbent og blomsterrigt (overdrev, hede)",
+     "habitater": ("Overdrev og hede",), "paa_pladsen": (4,),
+     "paa_pladsen_tekst": "græs (blomsterindhold kendes ikke fra data)",
+     "bruges_af": "Kort: små solitære bier. Mellem: humlebier, dagsommerfugle.",
+     "tiltag": "Blomsterrige zoner med hjemmehørende arter; græs slås 1-2 gange årligt "
+               "med opsamling af afklip; bar, sandet og solbeskinnet jord og små skrænter "
+               "mod syd (redepladser for jordrugende bier); stængler står vinteren over."},
+    {"navn": "Fugtigt og åbent (eng, mose)",
+     "habitater": ("Eng, mose og strandeng",), "paa_pladsen": (),
+     "paa_pladsen_tekst": "",
+     "bruges_af": "Kort: små bier på engens blomster. Mellem: humlebier, dagsommerfugle, "
+                  "padder på land.",
+     "tiltag": "Fugtige lavninger får lov at stå uklippede; sen slæt med fjernelse af "
+               "afklip; ingen gødning eller dræning."},
+    {"navn": "Vand (sø, vandhul)",
+     "habitater": ("Sø og vandhul",), "paa_pladsen": (6,),
+     "paa_pladsen_tekst": "vand",
+     "bruges_af": "Kort: paddernes landlevested omkring vandhullet. Mellem: paddernes "
+                  "spredning, flagermus (jagt over vand).",
+     "tiltag": "Fiskefrit vandhul med lavvandede, solbeskinnede bredder; sten-, kvas- og "
+               "faunabunker tæt ved (skjul og overvintring); uklippede kanter mellem vand "
+               "og skjul."},
+    {"navn": "Skov, krat og bryn",
+     "habitater": ("Skov og større krat",), "paa_pladsen": (3, 8),
+     "paa_pladsen_tekst": "krat, trægrupper og store træer",
+     "bruges_af": "Kort: tidligt blomstrende buske (pil, slåen, tjørn) som foder for bier. "
+                  "Mellem: pindsvin, småfugle, flagermus, dagsommerfugle i bryn.",
+     "tiltag": "Bevar store og gamle træer og dødt ved; krat og bryn af hjemmehørende "
+               "buske med blomstring fra tidligt forår (pil, slåen, tjørn, hyld, rose); "
+               "flagermuskasser."},
+    {"navn": "Ledelinjer (hæk, læhegn, dige, vandløb, skovbryn)",
+     "habitater": (), "paa_pladsen": (7,),
+     "paa_pladsen_tekst": "hæk, bede og bytræer",
+     "bruges_af": "Mellem: flagermus (faste flyveruter), pindsvin, humlebier, dagsommerfugle.",
+     "tiltag": "Luk huller i hække ved skellet, især hvor ledelinjer udenfor rammer pladsen "
+               "(se arket Forslag til ledelinjer); faunapassager i hegn (ca. 13 x 13 cm); "
+               "mørke korridorer langs hække og træer (afskærmet eller dæmpet lys)."},
+]

@@ -23,8 +23,8 @@ from shapely.ops import nearest_points, unary_union
 from . import geo, gpkg, ledelinjer as led, stil
 from . import datafordeler as dfm
 from .fejl import Afbrudt, ArealdaekkeFejl
-from .kontekst_parametre import (ARTSGRUPPER, FORSLAG_FARVE, GD_LAG, GD_SOEGEORD,
-                                 HABITATER, K, KONTEKST_VERSION, KONTEKST_VERSION_FIL,
+from .kontekst_parametre import (AFSTANDSKLASSER, ARTSGRUPPER, FORSLAG_FARVE, GD_LAG,
+                                 GD_SOEGEORD, HABITATER, K, LEVESTEDSTYPER, KONTEKST_VERSION, KONTEKST_VERSION_FIL,
                                  LEDELINJER, MILJOEPORTAL_WFS, MP_LAG)
 from .parametre import KILDE, URL, VERSION_FIL
 
@@ -234,6 +234,140 @@ def naermeste_habitater(plads, habitater):
                 unary_union([x["geometry"] for x in inden]).intersection(zone).area / 1e4, 2) \
                 if inden else 0.0
         rk.append(raekke)
+    return rk
+
+
+# =============================================================================
+# TRÆDESTENSMATRIX: levestedstype x afstandsklasse
+# =============================================================================
+def _dk(x, dec=1):
+    return f"{x:,.{dec}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+KORT_LINJENAVN = {"Hæk, læhegn eller trærække": "hække og læhegn", "Skovbryn": "skovbryn",
+                  "Sten- eller jorddige": "diger", "Vandløb": "vandløb"}
+
+
+def _ha(m2):
+    return "< 0,1 ha" if 0 < m2 < 1000 else f"{_dk(m2 / 1e4, 1)} ha"
+
+
+def _pct(p):
+    return "< 0,1 %" if 0 < p < 0.05 else f"{_dk(p, 1)} %"
+
+
+def _km(m):
+    return f"{_dk(m, 0)} m" if m < 1000 else f"{_dk(m / 1000, 1)} km"
+
+
+def _skel_med_vedplanter(plads, areal):
+    """Andel (%) af skellet med vedplanter (arealdækkets kode 3, 7, 8) inden for 5 m."""
+    ved = [o["geometry"] for o in (areal or []) if o["kode"] in (3, 7, 8)]
+    if not ved:
+        return 0
+    kant = plads.boundary
+    daekket = kant.intersection(unary_union(ved).buffer(K["skel_vedplante_bredde_m"]))
+    return round(100 * daekket.length / kant.length) if kant.length else 0
+
+
+def traedestensmatrix(plads, areal, habitater, ledelinjer):
+    """Én række pr. levestedstype: hvad der findes inden for 300 m og 1 km (uden for
+    pladsen), på pladsen i dag, en foreslået status og de relevante trædestens-tiltag.
+    Status er et forslag ud fra registrene; brugeren retter den i Excel."""
+    rk = []
+    klasser = [a["afstand_m"] for a in AFSTANDSKLASSER]
+    for t in LEVESTEDSTYPER:
+        r = {"Levestedstype": t["navn"]}
+        er_linjer = not t["habitater"]
+        findes = {}
+        for a, kl in zip(klasser, AFSTANDSKLASSER):
+            ring = plads.buffer(a).difference(plads)
+            if er_linjer:
+                pr_type = {}
+                for l in ledelinjer:
+                    x = l["geometry"].intersection(ring).length
+                    if x > 0:
+                        navn = KORT_LINJENAVN.get(l["type"], l["type"])
+                        pr_type[navn] = pr_type.get(navn, 0.0) + x
+                lgd = sum(pr_type.values())
+                findes[a] = lgd > 0
+                r[kl["navn"]] = (f"{_km(lgd)} i alt: " + ", ".join(
+                    f"{n} {_km(v)}" for n, v in sorted(pr_type.items(), key=lambda t: -t[1]))
+                    if lgd > 0 else "Ingen registreret")
+            else:
+                h = [x["geometry"] for x in habitater if x["kategori"] in t["habitater"]]
+                inden = [g for g in h if g.intersects(ring)]
+                if not inden:
+                    findes[a] = False
+                    r[kl["navn"]] = "Ingen registreret"
+                    continue
+                findes[a] = True
+                ar = unary_union(inden).intersection(ring).area
+                grp = len(_klynger([g for g in h if plads.distance(g) <= a], a))
+                r[kl["navn"]] = (f"{len(inden)} forekomst{'er' if len(inden) > 1 else ''}, "
+                                 f"{_ha(ar)} ({_pct(100 * ar / ring.area)} af zonen)"
+                                 + (f"; {grp} adskilte grupper" if grp > 1 else ""))
+        # nærmeste
+        if er_linjer:
+            naer = plads.buffer(K["naer_skel_m"])
+            ved_skel = sorted({l["type"] for l in ledelinjer if l["geometry"].intersects(naer)})
+            r["Nærmeste"] = ("Ved skellet: " + ", ".join(ved_skel)) if ved_skel else \
+                "Ingen ved skellet"
+        else:
+            h = [x["geometry"] for x in habitater if x["kategori"] in t["habitater"]]
+            if h:
+                d = [plads.distance(g) for g in h]
+                i = int(np.argmin(d))
+                r["Nærmeste"] = ("På pladsen" if d[i] == 0 else
+                                 f"{_dk(d[i], 0)} m mod "
+                                 f"{retning(plads.centroid, nearest_points(plads, h[i])[1])}")
+            else:
+                r["Nærmeste"] = f"Ingen inden for {_dk(K['analyse_afstand_m'], 0)} m"
+        # på pladsen i dag
+        dele = []
+        ar = sum(o["geometry"].area for o in (areal or []) if o["kode"] in t["paa_pladsen"])
+        if t["paa_pladsen"] and ar > 0:
+            dele.append(f"{_dk(ar / 1e4, 2)} ha {t['paa_pladsen_tekst']}")
+        if t["habitater"]:
+            paa = [x for x in habitater if x["kategori"] in t["habitater"]
+                   and x["geometry"].intersection(plads).area > 1]
+            if paa:
+                dele.append("registreret på pladsen: " + ", ".join(
+                    sorted({x["navn"] for x in paa})))
+        if er_linjer:
+            dele.append(f"{_skel_med_vedplanter(plads, areal)} % af skellet har vedplanter")
+        r["På pladsen i dag"] = "; ".join(dele) if dele else "Intet registreret"
+        # status og vurdering
+        kort, mellem = findes[klasser[0]], findes[klasser[-1]]
+        if er_linjer:
+            status = "Findes ved skellet" if r["Nærmeste"].startswith("Ved") else \
+                ("Findes i omgivelserne" if mellem else "Mangler")
+            vurd = {"Findes ved skellet": "Ledelinjer rammer pladsen: hæk og krat langs "
+                    "skellet kobler pladsen på dem.",
+                    "Findes i omgivelserne": "Ledelinjer findes, men rammer ikke pladsen: "
+                    "en hæk eller et krat mod dem er det første skridt.",
+                    "Mangler": "Ingen ledelinjer i registrene: pladsens egne hække og "
+                    "trærækker er områdets struktur."}[status]
+        elif kort:
+            status = "Findes ≤ 300 m"
+            vurd = ("Findes tæt på: pladsen kan supplere og udvide levestedet, også for "
+                    "kort-afstandsarter.")
+        elif mellem:
+            status = "Kun 300 m – 1 km"
+            vurd = ("For langt væk for kort-afstandsarterne: en trædesten på pladsen gør "
+                    "levestedet tilgængeligt for dem og styrker forbindelsen for "
+                    "mellem-afstandsarterne.")
+        else:
+            status = "Mangler ≤ 1 km"
+            vurd = ("Mangler i registrene inden for 1 km: pladsen kan levere det, området "
+                    "ikke har (komplementært). Tjek på luftfoto og i felten, før det "
+                    "konkluderes.")
+        r["Status i omgivelserne (forslag)"] = status
+        r["Vurdering (forslag)"] = vurd
+        r["Bruges af"] = t["bruges_af"]
+        r["Trædesten og tiltag på pladsen"] = t["tiltag"]
+        r["Din vurdering"] = ""
+        rk.append(r)
     return rk
 
 
@@ -554,6 +688,7 @@ def koer_kontekst(gpkg_sti, df=None, mp=None, log=print, trin=None, afbrudt=None
     habitater = saml_habitater(mpd, gd, flader, zone)
     linjer = saml_ledelinjer(mpd, gd, hegn, habitater, zone, plads)
     naermeste = naermeste_habitater(plads, habitater)
+    mtx = traedestensmatrix(plads, areal, habitater, linjer)
     ts, forbindelser = traedesten(plads, habitater, linjer)
     tjek(75)
     forslag = (forslag_huller(plads, linjer, habitater, areal)
@@ -578,8 +713,11 @@ def koer_kontekst(gpkg_sti, df=None, mp=None, log=print, trin=None, afbrudt=None
     filer = {"mappe": mappe, "gpkg": stamme + ".gpkg", "xlsx": stamme + ".xlsx"}
     skriv_kontekst_gpkg(filer["gpkg"], plads, habitater, linjer, forslag, forbindelser,
                         binder, om)
-    skriv_kontekst_excel(filer["xlsx"], areal_id, naermeste, ts, forslag, binder, om)
+    skriv_kontekst_excel(filer["xlsx"], areal_id, naermeste, ts, forslag, binder, om,
+                         mtx)
 
+    for r in mtx:
+        log(f"    {r['Levestedstype'][:40]:<40} {r['Status i omgivelserne (forslag)']}")
     for r in naermeste:
         log(f"    {r['Habitattype']:<24} nærmeste "
             f"{'-' if r['Nærmeste (m)'] is None else str(r['Nærmeste (m)']) + ' m'} "
@@ -643,7 +781,7 @@ def skriv_kontekst_gpkg(sti, plads, habitater, linjer, forslag, forbindelser, bi
     gpkg.skriv_tabel_i_gpkg(sti, "om_analysen", ["emne", "vaerdi"], list(om.items()))
 
 
-def skriv_kontekst_excel(sti, titel, naermeste, ts, forslag, binder, om):
+def skriv_kontekst_excel(sti, titel, naermeste, ts, forslag, binder, om, mtx=None):
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font
     wb = Workbook()
@@ -671,9 +809,11 @@ def skriv_kontekst_excel(sti, titel, naermeste, ts, forslag, binder, om):
                 60 if k in ombryd else min(max(bredde + 2, 10), 45)
         return ws
 
+    if mtx:
+        _matrixark(wb, titel, mtx)
     ark("Nærmeste habitater", naermeste, list(naermeste[0].keys()),
         f"Nærmeste habitater: {titel}")
-    ark("Trædesten", ts, list(ts[0].keys()), f"Trædestensværdi: {titel}",
+    ark("Trædesten pr. artsgruppe", ts, list(ts[0].keys()), f"Trædestensværdi: {titel}",
         ombryd=("Vurdering", "Relevante trædestenshabitater på pladsen", "Kildehabitater"))
     ark("Forslag til ledelinjer", forslag,
         ["type", "laengde_m", "forbinder", "artsgrupper", "begrundelse"],
@@ -684,3 +824,82 @@ def skriv_kontekst_excel(sti, titel, naermeste, ts, forslag, binder, om):
     ark("Om analysen", [{"Emne": k, "Værdi": v} for k, v in om.items()], ["Emne", "Værdi"],
         ombryd=("Værdi",))
     wb.save(sti)
+
+
+def _matrixark(wb, titel, mtx):
+    """Første ark: levestedstype x afstandsklasse, til faglig finjustering."""
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    ws = wb.active
+    ws.title = "Trædestensmatrix"
+    ws.cell(row=1, column=1, value=f"Trædestensmatrix: {titel}").font = Font(bold=True,
+                                                                             size=13)
+    ws.cell(row=2, column=1, value=(
+        "Hvad findes inden for 300 m og 1 km af pladsen (uden for skellet), hvad er der på "
+        "pladsen i dag, og hvilke trædestens-tiltag giver mening. Status og vurdering er "
+        "beregnede forslag ud fra registrene; ret dem i kolonnen 'Din vurdering'."))
+    ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=6)
+    ws.cell(row=2, column=1).alignment = Alignment(wrap_text=True, vertical="top")
+    ws.row_dimensions[2].height = 32
+    kol = list(mtx[0].keys())
+    bredde = {"Levestedstype": 28, "Nærmeste": 22, "På pladsen i dag": 30,
+              "Status i omgivelserne (forslag)": 18, "Vurdering (forslag)": 42,
+              "Bruges af": 36, "Trædesten og tiltag på pladsen": 55, "Din vurdering": 36}
+    from .kontekst_parametre import AFSTANDSKLASSER as AK
+    for a in AK:
+        bredde[a["navn"]] = 30
+    tynd = Side(style="thin", color="BBBBBB")
+    kant = Border(left=tynd, right=tynd, top=tynd, bottom=tynd)
+    hoved = PatternFill("solid", fgColor="E2EFDA")
+    status_farve = {"Mangler ≤ 1 km": "F8CBAD", "Kun 300 m – 1 km": "FFE699",
+                    "Findes ≤ 300 m": "C6E0B4", "Mangler": "F8CBAD",
+                    "Findes i omgivelserne": "FFE699", "Findes ved skellet": "C6E0B4"}
+    r0 = 4
+    for j, k in enumerate(kol, 1):
+        tekst = k
+        for a in AK:
+            if k == a["navn"]:
+                tekst = f"{k}\n{a['arter']}"
+        c = ws.cell(row=r0, column=j, value=tekst)
+        c.font = Font(bold=True)
+        c.fill = hoved
+        c.border = kant
+        c.alignment = Alignment(wrap_text=True, vertical="top")
+        ws.column_dimensions[c.column_letter].width = bredde.get(k, 20)
+    ws.row_dimensions[r0].height = 62
+    for i, rk in enumerate(mtx, r0 + 1):
+        for j, k in enumerate(kol, 1):
+            c = ws.cell(row=i, column=j, value=rk.get(k))
+            c.alignment = Alignment(wrap_text=True, vertical="top")
+            c.border = kant
+            if k == "Levestedstype":
+                c.font = Font(bold=True)
+            if k == "Status i omgivelserne (forslag)" and rk.get(k) in status_farve:
+                c.fill = PatternFill("solid", fgColor=status_farve[rk[k]])
+        ws.row_dimensions[i].height = 105
+    ws.freeze_panes = ws.cell(row=r0 + 1, column=2)
+    n = r0 + len(mtx) + 2
+    noter = [
+        "Sådan læses matrixen",
+        "Afstandene måles fra skellet; arealer og procenter gælder zonen uden for pladsen. "
+        "'Adskilte grupper': forekomster, der ligger længere fra hinanden end afstanden, "
+        "men inden for den fra pladsen. Pladsen kan da fungere som trædesten mellem dem.",
+        "Komplementaritet: pladsen gør størst gavn ved at levere det, omgivelserne mangler, "
+        "ikke mere af det, der allerede findes rigeligt.",
+        "Grundlaget er registrene (§3 er vejledende; små eller uregistrerede elementer som "
+        "rabatter, brakmarker, haver og små vandhuller mangler). 'Mangler' betyder 'mangler "
+        "i registrene' og bør tjekkes på luftfoto og i felten. Blomsterressourcer og "
+        "redesteder (bar jord, døde stængler, dødt ved) findes ikke i data.",
+        "Afstandsklasser (vejledende): små solitære bier fouragerer typisk 100-300 m "
+        "(Gathmann & Tscharntke 2002; Greenleaf et al. 2007; Zurbuchen et al. 2010); "
+        "paddernes landlevested ligger overvejende inden for ca. 300 m af vandhullet "
+        "(Semlitsch & Bodie 2003); humlebier flyver flere hundrede meter til 1-1,5 km "
+        "(Knight et al. 2005; Osborne et al. 2008).",
+    ]
+    for k, t in enumerate(noter):
+        c = ws.cell(row=n + k, column=1, value=t)
+        if k == 0:
+            c.font = Font(bold=True)
+        else:
+            ws.merge_cells(start_row=n + k, start_column=1, end_row=n + k, end_column=6)
+            c.alignment = Alignment(wrap_text=True, vertical="top")
+            ws.row_dimensions[n + k].height = 46

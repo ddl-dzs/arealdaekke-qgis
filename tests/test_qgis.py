@@ -155,7 +155,7 @@ def test_naturkontekst_efter_arealdaekke(qgis_app, falsk_net, tmp_path):
     res = _koer("arealdaekke:arealdaekke", {"BFE": "999", "NAVN": "CAMP", "UD": ud,
                                             "GEM_MELLEMLAG": False})
     k = _koer("arealdaekke:naturkontekst", {"GPKG": res["GPKG"]})
-    assert os.path.basename(k["XLSX"]) == "CAMP_naturkontekst_v1_1.xlsx"
+    assert os.path.basename(k["XLSX"]) == "CAMP_naturkontekst_v1_2.xlsx"
     gruppe = QgsProject.instance().layerTreeRoot().findGroup("CAMP (naturkontekst)")
     assert gruppe is not None
     navne = [l.name() for l in gruppe.findLayers()]
