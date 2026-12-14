@@ -62,13 +62,28 @@ def tjek_afhaengigheder():
             "Genstart derefter QGIS.")
 
 
-def apikey_fra(parameter, husk):
-    noegle = (parameter or "").strip()
+def apikey_fra():
+    """Nøglen fra miljøvariablen eller QGIS-indstillingerne. Den er bevidst IKKE en
+    værktøjsparameter: QGIS skriver alle parametre i loggen og i Processing-historikken."""
+    return (os.environ.get("DATAFORDELER_APIKEY", "").strip()
+            or str(QgsSettings().value(INDSTILLING_NOEGLE, "") or "").strip())
+
+
+def gem_apikey(noegle):
+    """Gem (eller slet med tom streng) nøglen i QGIS-profilens indstillinger."""
     s = QgsSettings()
-    if noegle and husk:
+    noegle = (noegle or "").strip()
+    if noegle:
         s.setValue(INDSTILLING_NOEGLE, noegle)
-    return (noegle or os.environ.get("DATAFORDELER_APIKEY", "").strip()
-            or str(s.value(INDSTILLING_NOEGLE, "") or "").strip())
+    else:
+        s.remove(INDSTILLING_NOEGLE)
+
+
+NOEGLE_HJAELP = ("<p><b>API-nøgle:</b> gratis på portal.datafordeler.dk. Angiv den én gang "
+                 "under <i>Plugins → Arealdække → Datafordeler-nøgle …</i> (gemmes i QGIS-"
+                 "profilens indstillinger, ukrypteret), eller sæt miljøvariablen "
+                 "DATAFORDELER_APIKEY. Nøglen er ikke et felt i værktøjet, så den kommer "
+                 "aldrig i loggen eller Processing-historikken.</p>")
 
 
 def _sti_af(lag):
@@ -121,7 +136,6 @@ def indlaes_gpkg(sti, gruppenavn, lagliste=None):
 class ArealdaekkeAlgoritme(QgsProcessingAlgorithm):
     BFE, EJERLAV, MATRIKELNR, NAVN = "BFE", "EJERLAV", "MATRIKELNR", "NAVN"
     MATRIKELLISTE, POLYGONER, ID_FELT = "MATRIKELLISTE", "POLYGONER", "ID_FELT"
-    APIKEY, HUSK = "APIKEY", "HUSK_NOEGLE"
     BYGNINGER, KALIBRERING, KAL_FELT = "BYGNINGER", "KALIBRERINGSPUNKTER", "KAL_FELT"
     MELLEMLAG, OTSU, INDLAES, AABN = "GEM_MELLEMLAG", "NDVI_OTSU", "INDLAES", "AABN_MAPPE"
     UD = "UD"
@@ -164,9 +178,7 @@ class ArealdaekkeAlgoritme(QgsProcessingAlgorithm):
             f"<i>kode</i> (rulleliste), tegn naturorienteret græs i laget "
             f"<i>naturorienteret</i>, gem, og kør <i>Genberegn Excel fra rettet "
             f"GeoPackage</i>.</p>"
-            f"<p>API-nøgle: gratis på portal.datafordeler.dk. Tomt felt = miljøvariablen "
-            f"DATAFORDELER_APIKEY eller den gemte nøgle. 'Husk nøglen' gemmer den i QGIS-"
-            f"profilens indstillinger (ukrypteret).</p>"
+            + NOEGLE_HJAELP +
             f"<p>{SCRIPT_NAVN}. Samme beregning som arealdaekke_v5_9.py.</p>")
 
     def createInstance(self):
@@ -193,11 +205,6 @@ class ArealdaekkeAlgoritme(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterString(
             self.NAVN, tr("Navn på resultatet (tomt = BFE_<nummer> eller "
                           "<ejerlav>_<matrikelnr>)"), optional=True))
-        self.addParameter(QgsProcessingParameterString(
-            self.APIKEY, tr("API-nøgle til Datafordeleren (tom = gemt nøgle eller "
-                            "DATAFORDELER_APIKEY)"), optional=True))
-        self.addParameter(QgsProcessingParameterBoolean(
-            self.HUSK, tr("Husk nøglen på denne computer"), defaultValue=False))
         self.addParameter(QgsProcessingParameterBoolean(
             self.INDLAES, tr("Læg lagene i projektet"), defaultValue=True))
         self.addParameter(QgsProcessingParameterBoolean(
@@ -316,8 +323,7 @@ class ArealdaekkeAlgoritme(QgsProcessingAlgorithm):
         from . import koersel
         from .fejl import Afbrudt, ArealdaekkeFejl
 
-        apikey = apikey_fra(self.parameterAsString(parameters, self.APIKEY, context),
-                            self.parameterAsBool(parameters, self.HUSK, context))
+        apikey = apikey_fra()
         log = feedback.pushInfo
         try:
             df = dfm.Datafordeler(apikey, afbrudt=feedback.isCanceled)
@@ -434,7 +440,6 @@ class GenberegnAlgoritme(QgsProcessingAlgorithm):
 
 # =============================================================================
 class TestForbindelseAlgoritme(QgsProcessingAlgorithm):
-    APIKEY, HUSK = "APIKEY", "HUSK_NOEGLE"
 
     def name(self):
         return "test_forbindelse"
@@ -448,25 +453,19 @@ class TestForbindelseAlgoritme(QgsProcessingAlgorithm):
     def shortHelpString(self):
         return tr("<p>Viser tjenesternes lag (bygning, sø, højdemodel, ortofoto) og felterne "
                   "i matrikellaget. Brug den, hvis en kørsel fejler, eller hvis "
-                  "Datafordeleren har ændret lagnavne (ret dem i parametre.py).</p>")
+                  "Datafordeleren har ændret lagnavne (ret dem i parametre.py).</p>" + NOEGLE_HJAELP)
 
     def createInstance(self):
         return TestForbindelseAlgoritme()
 
     def initAlgorithm(self, config=None):
-        self.addParameter(QgsProcessingParameterString(
-            self.APIKEY, tr("API-nøgle (tom = gemt nøgle eller DATAFORDELER_APIKEY)"),
-            optional=True))
-        self.addParameter(QgsProcessingParameterBoolean(
-            self.HUSK, tr("Husk nøglen på denne computer"), defaultValue=False))
         self.addOutput(QgsProcessingOutputNumber("OK", tr("1 = alle tjenester svarede")))
 
     def processAlgorithm(self, parameters, context, feedback):
         tjek_afhaengigheder()
         from . import datafordeler as dfm
         from .fejl import ArealdaekkeFejl
-        apikey = apikey_fra(self.parameterAsString(parameters, self.APIKEY, context),
-                            self.parameterAsBool(parameters, self.HUSK, context))
+        apikey = apikey_fra()
         try:
             df = dfm.Datafordeler(apikey, afbrudt=feedback.isCanceled)
         except ArealdaekkeFejl as e:
@@ -477,7 +476,7 @@ class TestForbindelseAlgoritme(QgsProcessingAlgorithm):
 
 # =============================================================================
 class NaturkontekstAlgoritme(QgsProcessingAlgorithm):
-    FIL, APIKEY, HUSK, INDLAES = "GPKG", "APIKEY", "HUSK_NOEGLE", "INDLAES"
+    FIL, INDLAES = "GPKG", "INDLAES"
 
     def __init__(self):
         super().__init__()
@@ -515,7 +514,7 @@ class NaturkontekstAlgoritme(QgsProcessingAlgorithm):
             "Ret dem i kontekst_parametre.py.</p>"
             "<p>Data: Miljøportalen (åben) og, med API-nøgle, Datafordeleren (skov, søer, "
             "vandløb, højdemodel og ortofoto til hække og læhegn). Uden nøgle bruges kun "
-            "Miljøportalen.</p>"
+            "Miljøportalen.</p>" + NOEGLE_HJAELP +
             "<p>Forslag og vurderinger er et beregnet grundlag for din faglige vurdering. "
             "Lys, næringsforhold og arter vurderes i felten.</p>"
             f"<p>Naturkontekst v{KONTEKST_VERSION}.</p>")
@@ -526,12 +525,6 @@ class NaturkontekstAlgoritme(QgsProcessingAlgorithm):
     def initAlgorithm(self, config=None):
         self.addParameter(QgsProcessingParameterFile(
             self.FIL, tr("Arealdækkets GeoPackage (..._arealdaekke.gpkg)"), extension="gpkg"))
-        self.addParameter(QgsProcessingParameterString(
-            self.APIKEY, tr("API-nøgle til Datafordeleren (tom = gemt nøgle eller "
-                            "DATAFORDELER_APIKEY; uden nøgle kun Miljøportalen)"),
-            optional=True))
-        self.addParameter(QgsProcessingParameterBoolean(
-            self.HUSK, tr("Husk nøglen på denne computer"), defaultValue=False))
         self.addParameter(QgsProcessingParameterBoolean(
             self.INDLAES, tr("Læg lagene i projektet"), defaultValue=True))
         self.addOutput(QgsProcessingOutputFile("XLSX", tr("Excel (naturkontekst)")))
@@ -551,8 +544,7 @@ class NaturkontekstAlgoritme(QgsProcessingAlgorithm):
         from . import datafordeler as dfm
         from .fejl import Afbrudt, ArealdaekkeFejl
         from .kontekst import koer_kontekst
-        apikey = apikey_fra(self.parameterAsString(parameters, self.APIKEY, context),
-                            self.parameterAsBool(parameters, self.HUSK, context))
+        apikey = apikey_fra()
         try:
             df = dfm.Datafordeler(apikey, afbrudt=feedback.isCanceled) if apikey else None
             if df is None:

@@ -1,4 +1,4 @@
-# Arealdække – QGIS-plugin (v6.1)
+# Arealdække – QGIS-plugin (v6.1.1)
 
 Arealfordeling pr. ejendom set oppefra – bygning, befæstet, græs, hæk/bede/bytræer,
 krat og trægrupper, store træer og vand – ud fra åbne data fra Datafordeleren
@@ -9,15 +9,17 @@ QGIS' Værktøjskasse, med lagene lagt direkte i projektet.
 ## Installation i QGIS (3.28 eller nyere)
 
 1. *Plugins → Administrér og installér plugins → Installér fra ZIP* → vælg
-   `arealdaekke_v6_1.zip`.
+   `arealdaekke_v6_1_1.zip`.
 2. Plugin'et bruger scipy, shapely (2.x) og openpyxl. Mangler en af dem, siger værktøjet
    det. Installér dem (Windows) i **OSGeo4W Shell** fra Start-menuen:
    ```bash
    python -m pip install scipy shapely openpyxl
    ```
    og genstart QGIS.
-3. Gratis API-nøgle: portal.datafordeler.dk. Skriv den i værktøjet (sæt flueben i
-   *Husk nøglen*), eller sæt miljøvariablen `DATAFORDELER_APIKEY`.
+3. Gratis API-nøgle: portal.datafordeler.dk. Angiv den én gang under *Plugins →
+   Arealdække → Datafordeler-nøgle …* (skjult indtastning), eller sæt miljøvariablen
+   `DATAFORDELER_APIKEY`. Nøglen er bevidst ikke et felt i værktøjerne: QGIS skriver alle
+   værktøjsparametre i loggen og i Processing-historikken.
 
 ## Brug
 

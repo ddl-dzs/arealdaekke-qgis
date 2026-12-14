@@ -50,8 +50,8 @@ class Datafordeler:
     def __init__(self, apikey, timeout=None, http_get=None, afbrudt=None):
         if not apikey:
             raise ArealdaekkeFejl(
-                "Mangler API-nøgle til Datafordeleren. Angiv den i værktøjet, eller sæt "
-                "miljøvariablen DATAFORDELER_APIKEY.")
+                "Mangler API-nøgle til Datafordeleren. Angiv den under Plugins → Arealdække → "
+                "Datafordeler-nøgle …, eller sæt miljøvariablen DATAFORDELER_APIKEY.")
         self.apikey = apikey
         self.timeout = timeout or P["timeout_s"]
         self.http_get = http_get or requests_get

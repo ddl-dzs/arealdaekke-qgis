@@ -55,8 +55,12 @@ def _koer(alg, params):
 def test_algoritmer_registreret(qgis_app):
     reg = QgsApplication.processingRegistry()
     for a in ("arealdaekke:arealdaekke", "arealdaekke:genberegn",
-              "arealdaekke:test_forbindelse"):
-        assert reg.algorithmById(a) is not None, a
+              "arealdaekke:test_forbindelse", "arealdaekke:naturkontekst"):
+        alg = reg.algorithmById(a)
+        assert alg is not None, a
+        # Nøglen må ikke være en parameter: QGIS logger alle parametre i klartekst.
+        navne = [p.name().upper() for p in alg.parameterDefinitions()]
+        assert not any("KEY" in n or "NOEGLE" in n for n in navne), (a, navne)
 
 
 def test_arealdaekke_og_genberegn(qgis_app, falsk_net, tmp_path):

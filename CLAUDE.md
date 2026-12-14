@@ -43,7 +43,8 @@ tests/
   i typeannoteringer, ingen backslash i f-udtryk.
 - `processAlgorithm` kører i en baggrundstråd: rør ikke projekt/lagpanel der. Brug
   `prepareAlgorithm`/`postProcessAlgorithm` (hovedtråden).
-- API-nøglen må aldrig logges eller stå i fejlbeskeder.
+- API-nøglen må aldrig logges eller stå i fejlbeskeder – og må derfor ikke være en
+  Processing-parameter (QGIS logger alle parametre). Den læses med `apikey_fra()`.
 - **Ændres beregningen bevidst** (nye klasser, tærskler, regler): bump `VERSION` i
   `parametre.py` og `version=` i `metadata.txt`, skriv changelog i `metadata.txt`, og
   opdatér `test_mod_v5_9.py` (dokumentér hvilke forskelle der er tilsigtede). Ellers skal

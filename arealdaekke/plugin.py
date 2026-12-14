@@ -30,11 +30,33 @@ class ArealdaekkePlugin:
             h.triggered.connect(lambda _=False, a=alg: self._aabn(a))
             self.iface.addPluginToMenu(self.MENU, h)
             self.handlinger.append(h)
+        h = QAction(ikon(), "Datafordeler-nøgle ...", self.iface.mainWindow())
+        h.triggered.connect(self._noegle)
+        self.iface.addPluginToMenu(self.MENU, h)
+        self.handlinger.append(h)
         self.iface.addToolBarIcon(self.handlinger[0])
 
     def _aabn(self, alg_id):
         import processing
         processing.execAlgorithmDialog(alg_id)
+
+    def _noegle(self):
+        """Nøglen angives her (skjult indtastning) og ikke som værktøjsparameter, så den
+        aldrig står i Processing-loggen eller -historikken."""
+        from qgis.PyQt.QtWidgets import QInputDialog, QLineEdit, QMessageBox
+        from .algoritmer import apikey_fra, gem_apikey
+        status = ("Der er gemt en nøgle." if apikey_fra()
+                  else "Der er ikke gemt nogen nøgle.")
+        tekst, ok = QInputDialog.getText(
+            self.iface.mainWindow(), "Datafordeler-nøgle",
+            status + "\n\nIndsæt en ny API-nøgle (gratis på portal.datafordeler.dk).\n"
+            "Lad feltet stå tomt og tryk OK for at slette den gemte nøgle.",
+            QLineEdit.Password)
+        if not ok:
+            return
+        gem_apikey(tekst)
+        QMessageBox.information(self.iface.mainWindow(), "Datafordeler-nøgle",
+                                "Nøglen er gemt." if tekst.strip() else "Nøglen er slettet.")
 
     def unload(self):
         for h in self.handlinger:
