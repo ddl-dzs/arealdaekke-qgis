@@ -8,7 +8,8 @@ fagligt korrekte og reproducerbare. Al tekst til brugeren (log, fejl, hjælp) er
 
 ```
 arealdaekke/            ← plugin-mappen (zip'es som den er)
-  parametre.py          VERSION, P (parametre), URL, LAG, KLASSER, farver. Ingen imports.
+  parametre.py          VERSION (beregning, styrer filnavne), PLUGIN_VERSION (= metadata.txt),
+                        P (parametre), URL, LAG, KLASSER, farver. Ingen imports.
   klassifikation.py     celleklassifikation (numpy/scipy) – kopieret uændret fra v5.9
   geo.py                GDAL/OGR: Grid, rasterisering, polygonisering, WCS/WMS-bytes, GPKG-lag
   vektor.py             polygoner (shapely): polygoniser, indsaet_vektorflader, naturlag
@@ -16,11 +17,15 @@ arealdaekke/            ← plugin-mappen (zip'es som den er)
   gpkg.py, stil.py      GeoPackage-filen og QML-stile i layer_styles
   datafordeler.py       HTTP (requests), WFS/WCS/WMS, lagvalg, forbindelsestest
   koersel.py            koer_areal / koer_alle / genberegn / kalibrering
+  kontekst_parametre.py KONTEKST_VERSION, Miljøportal-lag, HABITATER, LEDELINJER, ARTSGRUPPER, K
+  ledelinjer.py         hegn fra nDSM/NDVI (skelet), billigste rute (Dijkstra), MST
+  kontekst.py           Naturkontekst og trædesten: data, analyse, forslag, GPKG/Excel
   algoritmer.py         QGIS Processing-algoritmerne (eneste sted med forretningslogik + qgis)
   provider.py, plugin.py, __init__.py, metadata.txt, icon.svg
 tests/
   syntetisk.py          syntetisk ejendom + falsk Datafordeler (ingen nøgle/netværk)
   test_kerne.py         enhedstests
+  test_kontekst.py      enhedstests for naturkontekst/ledelinjer
   test_mod_v5_9.py      regression: celle-for-celle samme klassekort og samme tal som v5.9
   test_qgis.py          værktøjerne kørt i headless QGIS (prepare → process → postProcess)
   reference/arealdaekke_v5_9.py   kommandolinjeudgaven (facit; ret den ikke)
@@ -43,6 +48,8 @@ tests/
   `parametre.py` og `version=` i `metadata.txt`, skriv changelog i `metadata.txt`, og
   opdatér `test_mod_v5_9.py` (dokumentér hvilke forskelle der er tilsigtede). Ellers skal
   regressionstesten forblive grøn.
+- Ændringer i naturkontekst-analysen: bump `KONTEKST_VERSION` (filnavne) og
+  `PLUGIN_VERSION`/`metadata.txt`; arealdækkets `VERSION` røres ikke.
 
 ## Kommandoer
 

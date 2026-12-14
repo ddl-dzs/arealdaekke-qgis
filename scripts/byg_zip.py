@@ -13,7 +13,7 @@ PAKKE = os.path.join(ROD, "arealdaekke")
 
 def version():
     tekst = open(os.path.join(PAKKE, "parametre.py"), encoding="utf-8").read()
-    v = re.search(r'^VERSION = "([\d.]+)"', tekst, re.M).group(1)
+    v = re.search(r'^PLUGIN_VERSION = "([\d.]+)"', tekst, re.M).group(1)
     meta = open(os.path.join(PAKKE, "metadata.txt"), encoding="utf-8").read()
     mv = re.search(r"^version=([\d.]+)", meta, re.M).group(1)
     if v != mv:

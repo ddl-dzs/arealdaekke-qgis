@@ -5,9 +5,10 @@ Alle værdier i P skrives i loggen og i Excel, så kørsler kan genskabes.
 Beregningen er den samme som i arealdaekke_v5_9.py (kommandolinjeudgaven).
 """
 
-VERSION = "6.0"
+VERSION = "6.0"                 # arealdækkets beregning (filnavne <id>_v6_0_...)
 VERSION_FIL = VERSION.replace(".", "_")
 SCRIPT_NAVN = f"arealdaekke_qgis v{VERSION}"
+PLUGIN_VERSION = "6.1"          # plugin'et som helhed (metadata.txt)
 CRS = "EPSG:25832"
 EPSG = 25832
 CRS_URN = "urn:ogc:def:crs:EPSG::25832"

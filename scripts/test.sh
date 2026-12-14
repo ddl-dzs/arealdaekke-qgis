@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 PY=${QGIS_PYTHON:-/usr/bin/python3.12}
 export QT_QPA_PLATFORM=offscreen
 echo "== Enhedstests og QGIS (headless) =="
-"$PY" -m pytest -q tests/test_kerne.py tests/test_qgis.py
+"$PY" -m pytest -q tests/test_kerne.py tests/test_kontekst.py tests/test_qgis.py
 if [ -x .venv-ref/bin/python ]; then
   echo "== Regression mod arealdaekke_v5_9.py =="
   .venv-ref/bin/python -m pytest -q tests/test_mod_v5_9.py

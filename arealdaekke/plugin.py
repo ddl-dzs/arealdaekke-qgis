@@ -24,6 +24,7 @@ class ArealdaekkePlugin:
         from .algoritmer import ikon
         for tekst, alg in [("Arealdække pr. ejendom ...", "arealdaekke:arealdaekke"),
                            ("Genberegn Excel fra rettet GeoPackage ...", "arealdaekke:genberegn"),
+                           ("Naturkontekst og trædesten ...", "arealdaekke:naturkontekst"),
                            ("Test forbindelsen ...", "arealdaekke:test_forbindelse")]:
             h = QAction(ikon(), tekst, self.iface.mainWindow())
             h.triggered.connect(lambda _=False, a=alg: self._aabn(a))

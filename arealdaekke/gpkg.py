@@ -32,8 +32,9 @@ def gem_stile_i_gpkg(sti, stile):
             con.execute("DELETE FROM layer_styles WHERE f_table_name = ?", (lag,))
             con.execute("""INSERT INTO layer_styles (f_table_catalog, f_table_schema,
                 f_table_name, f_geometry_column, styleName, styleQML, styleSLD,
-                useAsDefault, description, owner, ui)
-                VALUES ('', '', ?, ?, ?, ?, '', 1, ?, '', '')""",
+                useAsDefault, description, owner, ui, update_time)
+                VALUES ('', '', ?, ?, ?, ?, '', 1, ?, '', '',
+                        strftime('%Y-%m-%dT%H:%M:%fZ','now'))""",
                         (lag, geomkol.get(lag, "geom"), lag, qml, SCRIPT_NAVN))
         con.commit()
     finally:

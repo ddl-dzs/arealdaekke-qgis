@@ -5,6 +5,8 @@
                                 og GeoTIFF; lagene lægges i projektet med farver
   Genberegn Excel fra rettet    Excel ud fra polygoner rettet i QGIS (feltet kode) og
   GeoPackage                    indtegnet naturorienteret græs
+  Naturkontekst og trædesten    nærmeste habitater, trædestensværdi pr. artsgruppe,
+                                ledelinjer og forslag til nye ledelinjer
   Test forbindelsen             viser lag og felter hos Datafordeleren
 
 Beregningsmodulerne importeres først i processAlgorithm, så plugin'et kan indlæses
@@ -28,6 +30,8 @@ from .parametre import EPSG, SCRIPT_NAVN, VERSION, VERSION_FIL
 
 INDSTILLING_NOEGLE = "arealdaekke/datafordeler_apikey"
 LAG_REKKEFOELGE = ["centrum", "matrikel", "naturorienteret", "natur", "arealdaekke"]
+KONTEKST_LAG = ["matrikel", "forslag", "bindinger_linjer", "bindinger", "ledelinjer",
+                "forbindelser", "buffere", "habitater"]
 
 
 def tr(tekst):
@@ -95,7 +99,7 @@ def fjern_gamle_lag(stier, feedback):
                               f"{os.path.basename(sti)}")
 
 
-def indlaes_gpkg(sti, gruppenavn):
+def indlaes_gpkg(sti, gruppenavn, lagliste=None):
     """Lægger GeoPackage-filens lag i en gruppe øverst i lagpanelet. Stilene i filen
     (farver, rulleliste på kode, automatiske felter) bruges automatisk."""
     projekt = QgsProject.instance()
@@ -104,7 +108,7 @@ def indlaes_gpkg(sti, gruppenavn):
     if gammel is not None:
         rod.removeChildNode(gammel)
     gruppe = rod.insertGroup(0, gruppenavn)
-    for navn in LAG_REKKEFOELGE:
+    for navn in (lagliste or LAG_REKKEFOELGE):
         lag = QgsVectorLayer(f"{sti}|layername={navn}", navn, "ogr")
         if not lag.isValid():
             continue
@@ -469,3 +473,103 @@ class TestForbindelseAlgoritme(QgsProcessingAlgorithm):
             raise QgsProcessingException(str(e))
         ok = dfm.test_forbindelse(df, log=feedback.pushInfo)
         return {"OK": 1 if ok else 0}
+
+
+# =============================================================================
+class NaturkontekstAlgoritme(QgsProcessingAlgorithm):
+    FIL, APIKEY, HUSK, INDLAES = "GPKG", "APIKEY", "HUSK_NOEGLE", "INDLAES"
+
+    def __init__(self):
+        super().__init__()
+        self._sti = None
+        self._filer = {}
+        self._indlaes = True
+
+    def name(self):
+        return "naturkontekst"
+
+    def displayName(self):
+        return tr("Naturkontekst og trædesten")
+
+    def icon(self):
+        return ikon()
+
+    def shortHelpString(self):
+        from .kontekst_parametre import ARTSGRUPPER, K, KONTEKST_VERSION
+        grupper = "".join(f"<li>{g['navn']}: {g['raekkevidde_m']} m</li>" for g in ARTSGRUPPER)
+        return tr(
+            "<p>Grundlag for anbefalinger af tiltag, der kan gøre arealet (fx en "
+            "campingplads) til en <b>trædesten</b> mellem levesteder i landskabet.</p>"
+            "<p><b>Input:</b> GeoPackage-filen fra <i>Arealdække pr. ejendom</i>. Resultatet "
+            "lægges i samme mappe: &lt;navn&gt;_naturkontekst_v….xlsx og .gpkg.</p>"
+            "<p><b>Excel:</b> nærmeste habitattyper (afstand, retning, antal og areal inden "
+            f"for {', '.join(str(b) for b in K['buffere_m'])} m); trædestensværdi pr. "
+            "artsgruppe (kildehabitater inden for rækkevidde, adskilte grupper pladsen kan "
+            "forbinde, ledelinjer ved skel og relevante trædestenshabitater); forslag til "
+            "nye ledelinjer; bindinger på arealet.</p>"
+            "<p><b>Kort:</b> habitater, ledelinjer (hække/læhegn/trærækker og skovbryn fra "
+            "højdemodellen, diger og vandløb), <i>forslag</i> (stiplet orange: luk hul, ny "
+            "linje gennem pladsen, beplant skel), forbindelser til habitatgrupper, buffere "
+            "og bindinger.</p>"
+            f"<p><b>Artsgrupper og vejledende rækkevidde:</b><ul>{grupper}</ul>"
+            "Ret dem i kontekst_parametre.py.</p>"
+            "<p>Data: Miljøportalen (åben) og, med API-nøgle, Datafordeleren (skov, søer, "
+            "vandløb, højdemodel og ortofoto til hække og læhegn). Uden nøgle bruges kun "
+            "Miljøportalen.</p>"
+            "<p>Forslag og vurderinger er et beregnet grundlag for din faglige vurdering. "
+            "Lys, næringsforhold og arter vurderes i felten.</p>"
+            f"<p>Naturkontekst v{KONTEKST_VERSION}.</p>")
+
+    def createInstance(self):
+        return NaturkontekstAlgoritme()
+
+    def initAlgorithm(self, config=None):
+        self.addParameter(QgsProcessingParameterFile(
+            self.FIL, tr("Arealdækkets GeoPackage (..._arealdaekke.gpkg)"), extension="gpkg"))
+        self.addParameter(QgsProcessingParameterString(
+            self.APIKEY, tr("API-nøgle til Datafordeleren (tom = gemt nøgle eller "
+                            "DATAFORDELER_APIKEY; uden nøgle kun Miljøportalen)"),
+            optional=True))
+        self.addParameter(QgsProcessingParameterBoolean(
+            self.HUSK, tr("Husk nøglen på denne computer"), defaultValue=False))
+        self.addParameter(QgsProcessingParameterBoolean(
+            self.INDLAES, tr("Læg lagene i projektet"), defaultValue=True))
+        self.addOutput(QgsProcessingOutputFile("XLSX", tr("Excel (naturkontekst)")))
+        self.addOutput(QgsProcessingOutputFile("GPKG_UD", tr("GeoPackage (naturkontekst)")))
+
+    def prepareAlgorithm(self, parameters, context, feedback):
+        self._sti = self.parameterAsFile(parameters, self.FIL, context)
+        self._indlaes = self.parameterAsBool(parameters, self.INDLAES, context)
+        mappe = os.path.dirname(os.path.abspath(self._sti))
+        gamle = [os.path.join(mappe, f) for f in os.listdir(mappe)
+                 if "_naturkontekst_v" in f and f.endswith(".gpkg")] if os.path.isdir(mappe) else []
+        fjern_gamle_lag(gamle, feedback)
+        return True
+
+    def processAlgorithm(self, parameters, context, feedback):
+        tjek_afhaengigheder()
+        from . import datafordeler as dfm
+        from .fejl import Afbrudt, ArealdaekkeFejl
+        from .kontekst import koer_kontekst
+        apikey = apikey_fra(self.parameterAsString(parameters, self.APIKEY, context),
+                            self.parameterAsBool(parameters, self.HUSK, context))
+        try:
+            df = dfm.Datafordeler(apikey, afbrudt=feedback.isCanceled) if apikey else None
+            if df is None:
+                feedback.pushWarning("Ingen API-nøgle: kun Miljøportalens data bruges "
+                                     "(ingen skov, søer, vandløb eller hække fra "
+                                     "Datafordeleren).")
+            self._filer = koer_kontekst(self._sti, df=df, log=feedback.pushInfo,
+                                        trin=feedback.setProgress,
+                                        afbrudt=feedback.isCanceled)
+        except Afbrudt:
+            raise QgsProcessingException("Afbrudt.")
+        except ArealdaekkeFejl as e:
+            raise QgsProcessingException(str(e))
+        return {"XLSX": self._filer["xlsx"], "GPKG_UD": self._filer["gpkg"]}
+
+    def postProcessAlgorithm(self, context, feedback):
+        if self._indlaes and os.path.exists(self._filer.get("gpkg", "")):
+            navn = os.path.basename(self._filer["gpkg"]).split("_naturkontekst_v")[0]
+            indlaes_gpkg(self._filer["gpkg"], f"{navn} (naturkontekst)", KONTEKST_LAG)
+        return {}

@@ -3,7 +3,7 @@ name=Arealdække
 qgisMinimumVersion=3.28
 description=Arealfordeling pr. ejendom (bebygget, befæstet, grønt, natur) ud fra åbne danske data fra Datafordeleren.
 about=Klassificerer ejendommen set oppefra ud fra Matriklen, GeoDanmark, Danmarks Højdemodel og GeoDanmark Ortofoto forår, og skriver Excel med arealfordeling og lagkagediagram, en GeoPackage med farvelagte lag til retning i QGIS og en GeoTIFF. Rettede polygoner kan genberegnes til Excel. Kræver en gratis API-nøgle fra portal.datafordeler.dk og Python-pakkerne scipy, shapely (2.x) og openpyxl. Samme beregning som kommandolinjeudgaven arealdaekke_v5_9.py.
-version=6.0
+version=6.1
 author=Arealdække
 email=arealdaekke@example.invalid
 category=Analysis
@@ -13,4 +13,5 @@ experimental=False
 deprecated=False
 tags=arealdække,arealfordeling,matrikel,ortofoto,NDVI,højdemodel,Datafordeleren,natur,træer
 changelog=
+    6.1 Nyt værktøj: Naturkontekst og trædesten (nærmeste habitater, trædestensværdi pr. artsgruppe, ledelinjer fra højdemodel, diger og vandløb, forslag til nye ledelinjer og bindinger). Arealdækkets beregning er uændret (v6.0).
     6.0 QGIS-plugin med Processing-værktøjerne Arealdække pr. ejendom, Genberegn Excel fra rettet GeoPackage og Test forbindelsen. Samme beregning og filer som v5.9 (kommandolinjen); geopandas, rasterio og pandas er erstattet af GDAL/OGR, der følger med QGIS. Lagene lægges i projektet med farver; lag fra en tidligere kørsel af samme ejendom erstattes.

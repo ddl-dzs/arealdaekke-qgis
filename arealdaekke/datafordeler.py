@@ -60,7 +60,8 @@ class Datafordeler:
 
     def get(self, url, params):
         p = dict(params)
-        p["apikey"] = self.apikey
+        if self.apikey:
+            p["apikey"] = self.apikey
         fejl = None
         for forsoeg in range(3):
             if self.afbrudt():
@@ -133,6 +134,17 @@ class Datafordeler:
                 break
             start += n
         return alle
+
+
+class AabenTjeneste(Datafordeler):
+    """Samme WFS-klient til åbne tjenester uden nøgle (fx Miljøportalen)."""
+
+    def __init__(self, timeout=None, http_get=None, afbrudt=None):
+        self.apikey = None
+        self.timeout = timeout or P["timeout_s"]
+        self.http_get = http_get or requests_get
+        self.afbrudt = afbrudt or (lambda: False)
+        self._caps = {}
 
 
 # =============================================================================

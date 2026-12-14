@@ -261,7 +261,8 @@ def skriv_lag(sti, lagnavn, raekker, felter, geomtype):
     drv = ogr.GetDriverByName("GPKG")
     ds = drv.Open(sti, 1) if _findes(sti) else drv.CreateDataSource(sti)
     gt = {"Polygon": ogr.wkbPolygon, "MultiPolygon": ogr.wkbMultiPolygon,
-          "Point": ogr.wkbPoint}[geomtype]
+          "Point": ogr.wkbPoint, "LineString": ogr.wkbLineString,
+          "MultiLineString": ogr.wkbMultiLineString}[geomtype]
     lag = ds.CreateLayer(lagnavn, srs_25832(), gt, options=["OVERWRITE=YES"])
     for navn, typ in felter:
         lag.CreateField(ogr.FieldDefn(navn, _OGR_TYPE[typ]))
@@ -278,6 +279,8 @@ def skriv_lag(sti, lagnavn, raekker, felter, geomtype):
         g = rk["geometry"]
         if geomtype == "MultiPolygon" and g.geom_type == "Polygon":
             g = shapely.MultiPolygon([g])
+        if geomtype == "MultiLineString" and g.geom_type == "LineString":
+            g = shapely.MultiLineString([g])
         f.SetGeometry(ogr.CreateGeometryFromWkb(_wkb.dumps(g)))
         lag.CreateFeature(f)
     lag.CommitTransaction()

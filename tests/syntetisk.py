@@ -155,7 +155,7 @@ WCS_CAPS = b"""<?xml version="1.0"?><WCS_Capabilities><ContentMetadata>
 def http_get(url, params, timeout=None):
     """Falsk Datafordeler: (url, params) -> svar. Kræver apikey som den rigtige."""
     p = {k.upper(): v for k, v in params.items()}
-    if not p.get("APIKEY"):
+    if not p.get("APIKEY") and not str(p.get("TYPENAMES", "")).startswith("dai:"):
         return FalskSvar(b"Unauthorized", status=401)
     req = p.get("REQUEST")
     if req == "GetCapabilities":
@@ -170,6 +170,20 @@ def http_get(url, params, timeout=None):
             props = {"ejerlavskode": 1234, "matrikelnummer": "7a",
                      "samletFastEjendomLokalId": 999, "registreretAreal": 3000}
             return FalskSvar(_geojson([(props, MATRIKEL)]), "application/json")
+        if typ == "dai:bes_naturtyper":     # Miljøportalen: §3-overdrev og -sø
+            return FalskSvar(_geojson([
+                ({"Natyp_navn": "Overdrev"}, [(X0 - 300, Y0), (X0 - 200, Y0), (X0 - 200, Y0 + 60),
+                                              (X0 - 300, Y0 + 60), (X0 - 300, Y0)]),
+                ({"Natyp_navn": "Sø"}, _cirkel_ring((X0 + 400, Y0 + 25), 12))]),
+                "application/json")
+        if typ == "dai:bes_sten_jorddiger_2022":
+            return FalskSvar(json.dumps({"type": "FeatureCollection", "features": [
+                {"type": "Feature", "properties": {"Digetypebeskrivelse": "Skeldige"},
+                 "geometry": {"type": "LineString",
+                              "coordinates": [[X0 - 200, Y0 + 25], [X0 - 15, Y0 + 25]]}}]}).encode(),
+                "application/json")
+        if typ.startswith("dai:"):
+            return FalskSvar(_geojson([]), "application/json")
         if "bygning" in typ:
             return FalskSvar(_geojson([({"id": 1}, BYGNING)]), "application/json")
         if "soe" in typ:

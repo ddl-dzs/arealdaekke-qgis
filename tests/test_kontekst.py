@@ -1,0 +1,122 @@
+# -*- coding: utf-8 -*-
+"""Tests af Naturkontekst og trædesten med konstruerede situationer (intet netværk)."""
+
+import os
+import sys
+
+import numpy as np
+import pytest
+from shapely.geometry import LineString, Point, box
+
+HER = os.path.dirname(__file__)
+sys.path.insert(0, os.path.dirname(HER))
+
+from arealdaekke import geo, gpkg, kontekst, ledelinjer as led  # noqa: E402
+from arealdaekke.kontekst_parametre import K  # noqa: E402
+
+PLADS = box(0, 0, 200, 100)
+AREAL = [{"kode": 4, "geometry": box(0, 0, 200, 100).difference(box(80, 30, 120, 70))},
+         {"kode": 1, "geometry": box(80, 30, 120, 70)}]
+
+
+def hab(kat, g, navn="x"):
+    return {"kategori": kat, "navn": navn, "kilde": "test", "geometry": g}
+
+
+def linje(typ, *pkt):
+    g = LineString(pkt)
+    return {"type": typ, "kilde": "test", "laengde_m": g.length, "geometry": g}
+
+
+def test_retning():
+    assert kontekst.retning(Point(0, 0), Point(0, 10)) == "N"
+    assert kontekst.retning(Point(0, 0), Point(10, -10)) == "SØ"
+    assert kontekst.retning(Point(0, 0), Point(-10, 0)) == "V"
+
+
+def test_naermeste_og_buffere():
+    h = [hab("Sø og vandhul", Point(100, 400).buffer(10), "Sø"),
+         hab("Sø og vandhul", Point(100, 800).buffer(10), "Sø")]
+    rk = {r["Habitattype"]: r for r in kontekst.naermeste_habitater(PLADS, h)}
+    s = rk["Sø og vandhul"]
+    assert s["Nærmeste (m)"] == 290 and s["Retning"] == "N"
+    assert (s["Antal ≤ 250 m"], s["Antal ≤ 500 m"], s["Antal ≤ 1000 m"]) == (0, 1, 2)
+    assert rk["Overdrev og hede"]["Nærmeste (m)"] is None
+
+
+def test_traedesten_adskilte_grupper():
+    # To vandhuller 900 m fra hinanden på hver sin side af pladsen: for langt for
+    # padder (1000 m er rækkevidden, men grupperingen bruger afstand mellem dem)
+    h = [hab("Sø og vandhul", Point(-400, 50).buffer(10)),
+         hab("Sø og vandhul", Point(700, 50).buffer(10)),
+         hab("Overdrev og hede", Point(100, 250).buffer(20))]
+    rk, forb = kontekst.traedesten(PLADS, h, [])
+    padder = next(r for r in rk if r["Artsgruppe"] == "Padder")
+    assert padder["Adskilte grupper pladsen kan forbinde"] == 2
+    assert "Høj" in padder["Vurdering"]
+    bier = next(r for r in rk if r["Artsgruppe"].startswith("Små"))
+    assert bier["Adskilte grupper pladsen kan forbinde"] == 1
+    krat = next(r for r in rk if r["Artsgruppe"].startswith("Pindsvin"))
+    assert krat["Adskilte grupper pladsen kan forbinde"] == 0
+    assert sum(1 for f in forb if f["artsgruppe"] == "Padder") == 2
+
+
+def test_forslag_hul_ved_pladsen():
+    # Hæk stopper 40 m før en anden hæk; hullet ligger lige uden for skellet
+    l = [linje("Hæk, læhegn eller trærække", (-300, 110), (-20, 110)),
+         linje("Hæk, læhegn eller trærække", (20, 110), (300, 110))]
+    f = kontekst.forslag_huller(PLADS, l, [])
+    assert len(f) == 1 and f[0]["laengde_m"] == pytest.approx(40, abs=0.1)
+
+
+def test_forslag_gennem_pladsen_undgaar_bygning():
+    l = [linje("Hæk, læhegn eller trærække", (-200, 50), (0, 50)),
+         linje("Hæk, læhegn eller trærække", (200, 50), (400, 50))]
+    f = kontekst.forslag_gennem_pladsen(PLADS, AREAL, l, [])
+    assert len(f) == 1
+    assert not f[0]["geometry"].intersects(box(81, 31, 119, 69))
+    assert f[0]["laengde_m"] >= 200
+
+
+def test_forslag_skel_mod_skov():
+    skov = [hab("Skov og større krat", box(0, 110, 200, 300))]
+    f = kontekst.forslag_skel(PLADS, AREAL, [], skov)
+    assert f and max(x["laengde_m"] for x in f) >= 150
+
+
+def test_hegn_fra_raster():
+    g = geo.Grid(0, 200, 0.8, 250, 250)
+    ndsm = np.zeros(g.shape, np.float32)
+    ndvi = np.full(g.shape, 0.3, np.float32)
+    ndsm[100:105, 20:230] = 3.0                  # hæk ca. 4 m bred, 168 m lang
+    ndsm[150:240, 150:240] = 8.0                 # skov 72 x 72 m
+    ved = led.vedplanter_maske(ndsm, ndvi, np.zeros(g.shape, bool), K)
+    flade, linje_ = led.del_flade_og_linje(ved, g.a, K)
+    linjer = led.skelet_til_linjer(led.skelet(linje_), g, K["hegn_min_laengde_m"], 1.0)
+    assert len(linjer) == 1 and linjer[0].length == pytest.approx(166, abs=6)
+    assert flade.sum() * g.a ** 2 == pytest.approx(72 * 72, rel=0.1)
+
+
+def test_koer_kontekst_skriver_filer(tmp_path):
+    from shapely.geometry import mapping  # noqa: F401
+    sti = str(tmp_path / "CAMP_v6_0_arealdaekke.gpkg")
+    gpkg.skriv_gpkg(sti, [dict(a, klasse="", areal_m2=0) for a in AREAL], None, PLADS, {})
+
+    class FalskMP:
+        def wfs_hent(self, url, lag, bbox=None):
+            if lag.endswith("bes_naturtyper"):
+                return [{"Natyp_navn": "Sø", "geometry": Point(100, 400).buffer(15)},
+                        {"Natyp_navn": "Overdrev", "geometry": box(-300, 0, -200, 100)}]
+            if lag.endswith("diger_2022"):
+                return [{"Digetypebeskrivelse": "Skeldige",
+                         "geometry": LineString([(-200, 50), (0, 50)])}]
+            return []
+
+    f = kontekst.koer_kontekst(sti, mp=FalskMP(), log=lambda *_: None)
+    assert os.path.basename(f["xlsx"]) == "CAMP_naturkontekst_v1_0.xlsx"
+    lag = geo.lagnavne_i_fil(f["gpkg"])
+    for navn in ("habitater", "ledelinjer", "buffere", "matrikel", "bindinger_linjer"):
+        assert navn in lag, navn
+    from openpyxl import load_workbook
+    wb = load_workbook(f["xlsx"])
+    assert wb.sheetnames[:2] == ["Nærmeste habitater", "Trædesten"]

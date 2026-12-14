@@ -144,3 +144,28 @@ def test_mangler_noegle(qgis_app, monkeypatch, tmp_path):
     QgsSettings().remove("arealdaekke/datafordeler_apikey")
     with pytest.raises(QgsProcessingException, match="API-nøgle"):
         _koer("arealdaekke:arealdaekke", {"BFE": "999", "UD": str(tmp_path)})
+
+
+def test_naturkontekst_efter_arealdaekke(qgis_app, falsk_net, tmp_path):
+    ud = str(tmp_path / "res")
+    res = _koer("arealdaekke:arealdaekke", {"BFE": "999", "NAVN": "CAMP", "UD": ud,
+                                            "GEM_MELLEMLAG": False})
+    k = _koer("arealdaekke:naturkontekst", {"GPKG": res["GPKG"]})
+    assert os.path.basename(k["XLSX"]) == "CAMP_naturkontekst_v1_0.xlsx"
+    gruppe = QgsProject.instance().layerTreeRoot().findGroup("CAMP (naturkontekst)")
+    assert gruppe is not None
+    navne = [l.name() for l in gruppe.findLayers()]
+    assert {"habitater", "ledelinjer", "buffere", "matrikel"} <= set(navne)
+    hab = [l.layer() for l in gruppe.findLayers() if l.name() == "habitater"][0]
+    assert hab.renderer().type() == "categorizedSymbol"
+    from openpyxl import load_workbook
+    ws = load_workbook(k["XLSX"])["Nærmeste habitater"]
+    raekker = {ws.cell(row=r, column=1).value: ws.cell(row=r, column=2).value for r in range(4, 8)}
+    assert raekker["Overdrev og hede"] == 200
+    assert raekker["Sø og vandhul"] == 0            # søen på selve ejendommen
+    # Diget ender 15 m fra skellet: forslag om at lukke hullet
+    fl = [l.layer() for l in gruppe.findLayers() if l.name() == "forslag"]
+    assert fl and any(f["type"] == "Luk hul i ledelinje" for f in fl[0].getFeatures())
+    # Kør igen: lagene erstattes
+    _koer("arealdaekke:naturkontekst", {"GPKG": res["GPKG"]})
+    assert len(QgsProject.instance().mapLayersByName("habitater")) == 1

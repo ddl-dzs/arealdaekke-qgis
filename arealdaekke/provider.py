@@ -1,14 +1,15 @@
 # -*- coding: utf-8 -*-
 from qgis.core import QgsProcessingProvider
 
-from .algoritmer import (ArealdaekkeAlgoritme, GenberegnAlgoritme, TestForbindelseAlgoritme,
-                         ikon)
-from .parametre import VERSION
+from .algoritmer import (ArealdaekkeAlgoritme, GenberegnAlgoritme, NaturkontekstAlgoritme,
+                         TestForbindelseAlgoritme, ikon)
+from .parametre import PLUGIN_VERSION as VERSION
 
 
 class ArealdaekkeProvider(QgsProcessingProvider):
     def loadAlgorithms(self):
-        for alg in (ArealdaekkeAlgoritme(), GenberegnAlgoritme(), TestForbindelseAlgoritme()):
+        for alg in (ArealdaekkeAlgoritme(), GenberegnAlgoritme(), NaturkontekstAlgoritme(),
+                    TestForbindelseAlgoritme()):
             self.addAlgorithm(alg)
 
     def id(self):
