@@ -3,7 +3,7 @@ name=Arealdække
 qgisMinimumVersion=3.28
 description=Arealfordeling pr. ejendom (bebygget, befæstet, grønt, natur) ud fra åbne danske data fra Datafordeleren.
 about=Klassificerer ejendommen set oppefra ud fra Matriklen, GeoDanmark, Danmarks Højdemodel og GeoDanmark Ortofoto forår, og skriver Excel med arealfordeling og lagkagediagram, en GeoPackage med farvelagte lag til retning i QGIS og en GeoTIFF. Rettede polygoner kan genberegnes til Excel. Kræver en gratis API-nøgle fra portal.datafordeler.dk og Python-pakkerne scipy, shapely (2.x) og openpyxl. Samme beregning som kommandolinjeudgaven arealdaekke_v5_9.py.
-version=6.3
+version=6.4
 author=Arealdække
 email=arealdaekke@example.invalid
 category=Analysis
@@ -13,6 +13,7 @@ experimental=False
 deprecated=False
 tags=arealdække,arealfordeling,matrikel,ortofoto,NDVI,højdemodel,Datafordeleren,natur,træer
 changelog=
+    6.4 Naturkontekst v1.3: terrænscreening af arealet fra Danmarks Højdemodel i tre punkter: lavninger (hvor vand samler sig), fugtighedsindeks (relativt fugtige og tørre zoner) og sydvendte skrænter uden skygge (mulige redesteder for jordrugende bier). Nyt Excel-ark "Terræn på arealet" og tre kortlag.
     6.3 Naturkontekst v1.2: Excel starter med en trædestensmatrix (levestedstype x 300 m / 1 km): hvad findes i omgivelserne, nærmeste forekomst, hvad er på pladsen i dag, foreslået status (findes / kun 300 m-1 km / mangler), vurdering, hvem bruger det, trædestens-tiltag og en kolonne til egen vurdering. Øvrige ark er bilag.
     6.2 Naturkontekst v1.1: hække fra højdemodellen samles til sammenhængende linjer (sidegrene i skelettet beskæres, trægrupper i et hegn klipper det ikke længere over); hække på selve pladsen tælles ikke som landskabets ledelinjer; "Ny ledelinje gennem pladsen" viser kun de stykker, der mangler beplantning; "Luk hul" kun hvor der ikke allerede er beplantet. Afprøvet på BFE 2335198: forslag fra 52 til 14.
     6.1.1 Sikkerhed: API-nøglen er ikke længere et felt i værktøjerne (QGIS skrev den i loggen og Processing-historikken). Angiv den under Plugins → Arealdække → Datafordeler-nøgle …; en tidligere gemt nøgle bruges fortsat.

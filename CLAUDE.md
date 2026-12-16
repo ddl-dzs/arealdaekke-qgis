@@ -20,12 +20,14 @@ arealdaekke/            ← plugin-mappen (zip'es som den er)
   kontekst_parametre.py KONTEKST_VERSION, Miljøportal-lag, HABITATER, LEDELINJER, ARTSGRUPPER, K
   ledelinjer.py         hegn fra nDSM/NDVI (skelet), billigste rute (Dijkstra), MST
   kontekst.py           Naturkontekst og trædesten: data, analyse, forslag, GPKG/Excel
+  terraen.py            terrænscreening: lavninger (priority-flood), TWI (MFD), sydskrænter
   algoritmer.py         QGIS Processing-algoritmerne (eneste sted med forretningslogik + qgis)
   provider.py, plugin.py, __init__.py, metadata.txt, icon.svg
 tests/
   syntetisk.py          syntetisk ejendom + falsk Datafordeler (ingen nøgle/netværk)
   test_kerne.py         enhedstests
   test_kontekst.py      enhedstests for naturkontekst/ledelinjer
+  test_terraen.py       terrænscreening på konstruerede terrænmodeller
   test_mod_v5_9.py      regression: celle-for-celle samme klassekort og samme tal som v5.9
   test_qgis.py          værktøjerne kørt i headless QGIS (prepare → process → postProcess)
   reference/arealdaekke_v5_9.py   kommandolinjeudgaven (facit; ret den ikke)

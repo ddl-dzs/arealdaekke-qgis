@@ -20,7 +20,7 @@ import shapely
 from shapely.geometry import LineString, Point
 from shapely.ops import nearest_points, unary_union
 
-from . import geo, gpkg, ledelinjer as led, stil
+from . import geo, gpkg, ledelinjer as led, stil, terraen
 from . import datafordeler as dfm
 from .fejl import Afbrudt, ArealdaekkeFejl
 from .kontekst_parametre import (AFSTANDSKLASSER, ARTSGRUPPER, FORSLAG_FARVE, GD_LAG,
@@ -675,12 +675,14 @@ def koer_kontekst(gpkg_sti, df=None, mp=None, log=print, trin=None, afbrudt=None
     mp = mp or dfm.AabenTjeneste(afbrudt=afbrudt)
     mpd = hent_miljoeportal(mp, bbox, log=log)
     tjek(20)
-    gd, hegn, flader = {}, [], []
+    gd, hegn, flader, terr = {}, [], [], None
     if df is not None:
         valgte = dfm.vaelg_lag(df, None, log=log)
         gd = hent_geodanmark(df, bbox, log=log)
         tjek(35)
         hegn, flader = find_hegn(df, valgte, zone, log=log, afbrudt=afbrudt)
+        tjek(50)
+        terr = terraen.screening(df, valgte, plads, areal, log=log)
     else:
         log("  Uden API-nøgle: skov, søer, vandløb og hække fra Datafordeleren springes "
             "over. Kun Miljøportalens data bruges.")
@@ -712,9 +714,9 @@ def koer_kontekst(gpkg_sti, df=None, mp=None, log=print, trin=None, afbrudt=None
     stamme = os.path.join(mappe, f"{areal_id}_naturkontekst_v{KONTEKST_VERSION_FIL}")
     filer = {"mappe": mappe, "gpkg": stamme + ".gpkg", "xlsx": stamme + ".xlsx"}
     skriv_kontekst_gpkg(filer["gpkg"], plads, habitater, linjer, forslag, forbindelser,
-                        binder, om)
+                        binder, om, terr)
     skriv_kontekst_excel(filer["xlsx"], areal_id, naermeste, ts, forslag, binder, om,
-                         mtx)
+                         mtx, terraen.punkter(terr, plads))
 
     for r in mtx:
         log(f"    {r['Levestedstype'][:40]:<40} {r['Status i omgivelserne (forslag)']}")
@@ -734,9 +736,28 @@ def koer_kontekst(gpkg_sti, df=None, mp=None, log=print, trin=None, afbrudt=None
 # =============================================================================
 # FILER
 # =============================================================================
-def skriv_kontekst_gpkg(sti, plads, habitater, linjer, forslag, forbindelser, binder, om):
+def skriv_kontekst_gpkg(sti, plads, habitater, linjer, forslag, forbindelser, binder, om,
+                        terr=None):
     gpkg.ny_fil(sti)
     stile = {}
+    if terr:
+        if terr["fugtighed"]:
+            geo.skriv_lag(sti, "terraen_fugtighed", terr["fugtighed"],
+                          [("klasse", str), ("areal_m2", float)], "MultiPolygon")
+            stile["terraen_fugtighed"] = stil.qml_kategoriseret(
+                "klasse", [("Relativt fugtig", "Relativt fugtig", (90, 150, 220)),
+                           ("Relativt tør", "Relativt tør", (235, 200, 110))], "fill",
+                alpha=110)
+        if terr["lavninger"]:
+            geo.skriv_lag(sti, "terraen_lavninger", terr["lavninger"],
+                          [("max_dybde_m", float), ("volumen_m3", float), ("areal_m2", float),
+                           ("andel_vand_pct", float)], "MultiPolygon")
+            stile["terraen_lavninger"] = stil.qml_kontur((20, 70, 180), 0.8)
+        if terr["skraenter"]:
+            geo.skriv_lag(sti, "terraen_sydskraenter", terr["skraenter"],
+                          [("haeldning_grader", float), ("eksposition_grader", float),
+                           ("hoejdeforskel_m", float), ("areal_m2", float)], "MultiPolygon")
+            stile["terraen_sydskraenter"] = stil.qml_kontur((220, 60, 20), 0.8)
     if habitater:
         geo.skriv_lag(sti, "habitater", habitater,
                       [("kategori", str), ("navn", str), ("kilde", str)], "MultiPolygon")
@@ -781,7 +802,8 @@ def skriv_kontekst_gpkg(sti, plads, habitater, linjer, forslag, forbindelser, bi
     gpkg.skriv_tabel_i_gpkg(sti, "om_analysen", ["emne", "vaerdi"], list(om.items()))
 
 
-def skriv_kontekst_excel(sti, titel, naermeste, ts, forslag, binder, om, mtx=None):
+def skriv_kontekst_excel(sti, titel, naermeste, ts, forslag, binder, om, mtx=None,
+                         terr_punkter=None):
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font
     wb = Workbook()
@@ -811,6 +833,11 @@ def skriv_kontekst_excel(sti, titel, naermeste, ts, forslag, binder, om, mtx=Non
 
     if mtx:
         _matrixark(wb, titel, mtx)
+    if terr_punkter:
+        ark("Terræn på arealet", terr_punkter,
+            ["Punkt", "Resultat", "Betydning for tiltag", "Forbehold"],
+            f"Terrænscreening af arealet (Danmarks Højdemodel): {titel}",
+            ombryd=("Resultat", "Betydning for tiltag", "Forbehold"))
     ark("Nærmeste habitater", naermeste, list(naermeste[0].keys()),
         f"Nærmeste habitater: {titel}")
     ark("Trædesten pr. artsgruppe", ts, list(ts[0].keys()), f"Trædestensværdi: {titel}",

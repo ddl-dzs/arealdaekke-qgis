@@ -7,7 +7,7 @@ levesteder og bør justeres efter faglig vurdering. Alle værdier skrives i Exce
 ("Om analysen"), så en kørsel kan genskabes. Ingen imports.
 """
 
-KONTEKST_VERSION = "1.2"
+KONTEKST_VERSION = "1.3"
 KONTEKST_VERSION_FIL = KONTEKST_VERSION.replace(".", "_")
 
 MILJOEPORTAL_WFS = "https://arealeditering-dist-geo.miljoeportal.dk/geoserver/wfs"
@@ -49,6 +49,18 @@ K = {
     "rute_omkostning": {1: None, 6: 25.0, 5: 15.0, 4: 2.0, 7: 1.0, 3: 1.0, 8: 1.0},
     "rute_skel_faktor": 0.6,       # ruter langs skel (inden for 6 m) foretrækkes
     "rute_oploesning_m": 1.0,
+    # Terrænscreening (Danmarks Højdemodel, terræn)
+    "terraen_oploesning_m": 1.0,     # skrænter
+    "terraen_hydro_oploesning_m": 2.0,   # lavninger og fugtighedsindeks
+    "terraen_opland_m": 150.0,       # terræn uden for skellet, der kan lede vand ind
+    "terraen_udglatning_m": 1.0,
+    "terraen_skraent_min_grader": 10.0,
+    "terraen_syd_eksposition": [135.0, 225.0],   # SØ-SV
+    "terraen_skraent_min_areal_m2": 10.0,
+    "lavning_kant_m": 0.05,          # lavningens udstrækning
+    "lavning_min_dybde_m": 0.15,     # dybeste punkt mindst
+    "lavning_min_areal_m2": 25.0,
+    "fugtighed_min_areal_m2": 50.0,
 }
 
 # Habitattyper (kilder). "Natyp" er §3-typer fra Miljøportalen.

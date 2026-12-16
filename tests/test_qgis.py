@@ -155,7 +155,7 @@ def test_naturkontekst_efter_arealdaekke(qgis_app, falsk_net, tmp_path):
     res = _koer("arealdaekke:arealdaekke", {"BFE": "999", "NAVN": "CAMP", "UD": ud,
                                             "GEM_MELLEMLAG": False})
     k = _koer("arealdaekke:naturkontekst", {"GPKG": res["GPKG"]})
-    assert os.path.basename(k["XLSX"]) == "CAMP_naturkontekst_v1_2.xlsx"
+    assert os.path.basename(k["XLSX"]) == "CAMP_naturkontekst_v1_3.xlsx"
     gruppe = QgsProject.instance().layerTreeRoot().findGroup("CAMP (naturkontekst)")
     assert gruppe is not None
     navne = [l.name() for l in gruppe.findLayers()]
@@ -163,7 +163,10 @@ def test_naturkontekst_efter_arealdaekke(qgis_app, falsk_net, tmp_path):
     hab = [l.layer() for l in gruppe.findLayers() if l.name() == "habitater"][0]
     assert hab.renderer().type() == "categorizedSymbol"
     from openpyxl import load_workbook
-    ws = load_workbook(k["XLSX"])["Nærmeste habitater"]
+    wb = load_workbook(k["XLSX"])
+    assert [wb["Terræn på arealet"].cell(row=r, column=1).value for r in (4, 5, 6)] == \
+        ["Lavninger", "Fugtighedsindeks", "Sydvendte skrænter"]
+    ws = wb["Nærmeste habitater"]
     raekker = {ws.cell(row=r, column=1).value: ws.cell(row=r, column=2).value for r in range(4, 8)}
     assert raekker["Overdrev og hede"] == 200
     assert raekker["Sø og vandhul"] == 0            # søen på selve ejendommen

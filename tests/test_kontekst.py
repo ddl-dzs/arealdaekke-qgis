@@ -113,14 +113,16 @@ def test_koer_kontekst_skriver_filer(tmp_path):
             return []
 
     f = kontekst.koer_kontekst(sti, mp=FalskMP(), log=lambda *_: None)
-    assert os.path.basename(f["xlsx"]) == "CAMP_naturkontekst_v1_2.xlsx"
+    assert os.path.basename(f["xlsx"]) == "CAMP_naturkontekst_v1_3.xlsx"
     lag = geo.lagnavne_i_fil(f["gpkg"])
     for navn in ("habitater", "ledelinjer", "buffere", "matrikel", "bindinger_linjer"):
         assert navn in lag, navn
     from openpyxl import load_workbook
     wb = load_workbook(f["xlsx"])
-    assert wb.sheetnames[:3] == ["Trædestensmatrix", "Nærmeste habitater",
-                                 "Trædesten pr. artsgruppe"]
+    assert wb.sheetnames[:4] == ["Trædestensmatrix", "Terræn på arealet",
+                                 "Nærmeste habitater", "Trædesten pr. artsgruppe"]
+    # uden nøgle: terrænpunkterne står, men er ikke beregnet
+    assert "API-nøgle" in wb["Terræn på arealet"].cell(row=4, column=2).value
 
 
 def test_hegn_med_traegruppe_og_sidegrene_er_et_hegn():
