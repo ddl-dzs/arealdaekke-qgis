@@ -30,7 +30,8 @@ from .parametre import EPSG, SCRIPT_NAVN, VERSION, VERSION_FIL
 
 INDSTILLING_NOEGLE = "arealdaekke/datafordeler_apikey"
 LAG_REKKEFOELGE = ["centrum", "matrikel", "naturorienteret", "natur", "arealdaekke"]
-KONTEKST_LAG = ["matrikel", "terraen_sydskraenter", "terraen_lavninger", "forslag", "bindinger_linjer", "bindinger", "ledelinjer",
+KONTEKST_LAG = ["matrikel", "terraen_sydskraenter", "terraen_lavninger", "forslag",
+                "huller_uden_for_matriklen", "bindinger_linjer", "bindinger", "ledelinjer",
                 "forbindelser", "buffere", "habitater", "terraen_fugtighed"]
 
 

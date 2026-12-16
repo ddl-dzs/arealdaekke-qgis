@@ -7,7 +7,7 @@ levesteder og bør justeres efter faglig vurdering. Alle værdier skrives i Exce
 ("Om analysen"), så en kørsel kan genskabes. Ingen imports.
 """
 
-KONTEKST_VERSION = "1.3"
+KONTEKST_VERSION = "1.4"
 KONTEKST_VERSION_FIL = KONTEKST_VERSION.replace(".", "_")
 
 MILJOEPORTAL_WFS = "https://arealeditering-dist-geo.miljoeportal.dk/geoserver/wfs"
@@ -49,6 +49,7 @@ K = {
     "rute_omkostning": {1: None, 6: 25.0, 5: 15.0, 4: 2.0, 7: 1.0, 3: 1.0, 8: 1.0},
     "rute_skel_faktor": 0.6,       # ruter langs skel (inden for 6 m) foretrækkes
     "rute_oploesning_m": 1.0,
+    "forslag_min_inde_m": 3.0,       # mindste del af et forslag på matriklen
     # Terrænscreening (Danmarks Højdemodel, terræn)
     "terraen_oploesning_m": 1.0,     # skrænter
     "terraen_hydro_oploesning_m": 2.0,   # lavninger og fugtighedsindeks

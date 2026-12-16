@@ -155,7 +155,7 @@ def test_naturkontekst_efter_arealdaekke(qgis_app, falsk_net, tmp_path):
     res = _koer("arealdaekke:arealdaekke", {"BFE": "999", "NAVN": "CAMP", "UD": ud,
                                             "GEM_MELLEMLAG": False})
     k = _koer("arealdaekke:naturkontekst", {"GPKG": res["GPKG"]})
-    assert os.path.basename(k["XLSX"]) == "CAMP_naturkontekst_v1_3.xlsx"
+    assert os.path.basename(k["XLSX"]) == "CAMP_naturkontekst_v1_4.xlsx"
     gruppe = QgsProject.instance().layerTreeRoot().findGroup("CAMP (naturkontekst)")
     assert gruppe is not None
     navne = [l.name() for l in gruppe.findLayers()]
@@ -170,9 +170,13 @@ def test_naturkontekst_efter_arealdaekke(qgis_app, falsk_net, tmp_path):
     raekker = {ws.cell(row=r, column=1).value: ws.cell(row=r, column=2).value for r in range(4, 8)}
     assert raekker["Overdrev og hede"] == 200
     assert raekker["Sø og vandhul"] == 0            # søen på selve ejendommen
-    # Diget ender 15 m fra skellet: forslag om at lukke hullet
+    # Diget ender 15 m fra skellet: hullet ligger på naboens areal -> til orientering,
+    # ikke et forslag til kunden
+    hl = [l.layer() for l in gruppe.findLayers() if l.name() == "huller_uden_for_matriklen"]
+    assert hl and any(f["type"] == "Hul uden for matriklen" for f in hl[0].getFeatures())
     fl = [l.layer() for l in gruppe.findLayers() if l.name() == "forslag"]
-    assert fl and any(f["type"] == "Luk hul i ledelinje" for f in fl[0].getFeatures())
+    assert not fl or all(f["type"] != "Luk hul i ledelinje" or f["laengde_m"] >= 3
+                         for f in fl[0].getFeatures())
     # Kør igen: lagene erstattes
     _koer("arealdaekke:naturkontekst", {"GPKG": res["GPKG"]})
     assert len(QgsProject.instance().mapLayersByName("habitater")) == 1

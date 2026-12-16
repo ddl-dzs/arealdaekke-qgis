@@ -588,6 +588,36 @@ def _daekket(areal, ledelinjer):
     return unary_union(g) if g else None
 
 
+def opdel_efter_matrikel(forslag, plads):
+    """(på_pladsen, uden_for): kunden kan kun plante på egen matrikel. Den del af et
+    forslag, der ligger på pladsen (mindst K["forslag_min_inde_m"]), bliver et forslag;
+    resten står til orientering som hul uden for matriklen (kræver aftale med naboen)."""
+    inde = plads.buffer(0.5)
+    paa, uden = [], []
+    for f in forslag:
+        g = f["geometry"]
+        del_inde = g.intersection(inde)
+        l_inde = del_inde.length
+        rest = g.difference(inde)
+        if l_inde >= K["forslag_min_inde_m"]:
+            stk = _linjer(shapely.line_merge(del_inde) if del_inde.geom_type.startswith("Multi")
+                          else del_inde)
+            for x in stk:
+                if x.length >= 1.0:
+                    ny = dict(f, geometry=x, laengde_m=round(x.length, 1))
+                    if rest.length >= K["forslag_min_inde_m"]:
+                        ny["begrundelse"] = (f["begrundelse"] + f" Hullet fortsætter "
+                                             f"{rest.length:.0f} m uden for matriklen.")
+                    paa.append(ny)
+        if rest.length >= K["forslag_min_inde_m"] and l_inde < K["forslag_min_inde_m"]:
+            uden.append({"type": "Hul uden for matriklen", "laengde_m": round(g.length, 1),
+                         "forbinder": f["forbinder"],
+                         "begrundelse": ("Hullet ligger på naboens areal. Det kan kun lukkes "
+                                         "efter aftale med naboen; til orientering."),
+                         "geometry": g})
+    return paa, uden
+
+
 def forslag_skel(plads, areal, ledelinjer, habitater):
     """Skelstrækninger ud mod ledelinjer eller habitater uden vedplanter i dag."""
     ude = [l["geometry"] for l in ledelinjer] + [h["geometry"] for h in habitater]
@@ -693,9 +723,10 @@ def koer_kontekst(gpkg_sti, df=None, mp=None, log=print, trin=None, afbrudt=None
     mtx = traedestensmatrix(plads, areal, habitater, linjer)
     ts, forbindelser = traedesten(plads, habitater, linjer)
     tjek(75)
-    forslag = (forslag_huller(plads, linjer, habitater, areal)
-               + forslag_gennem_pladsen(plads, areal, linjer, habitater)
-               + forslag_skel(plads, areal, linjer, habitater))
+    forslag, uden_for = opdel_efter_matrikel(
+        forslag_huller(plads, linjer, habitater, areal)
+        + forslag_gennem_pladsen(plads, areal, linjer, habitater)
+        + forslag_skel(plads, areal, linjer, habitater), plads)
     binder = bindinger(plads, mpd)
     tjek(90)
 
@@ -714,9 +745,9 @@ def koer_kontekst(gpkg_sti, df=None, mp=None, log=print, trin=None, afbrudt=None
     stamme = os.path.join(mappe, f"{areal_id}_naturkontekst_v{KONTEKST_VERSION_FIL}")
     filer = {"mappe": mappe, "gpkg": stamme + ".gpkg", "xlsx": stamme + ".xlsx"}
     skriv_kontekst_gpkg(filer["gpkg"], plads, habitater, linjer, forslag, forbindelser,
-                        binder, om, terr)
+                        binder, om, terr, uden_for)
     skriv_kontekst_excel(filer["xlsx"], areal_id, naermeste, ts, forslag, binder, om,
-                         mtx, terraen.punkter(terr, plads))
+                         mtx, terraen.punkter(terr, plads), uden_for)
 
     for r in mtx:
         log(f"    {r['Levestedstype'][:40]:<40} {r['Status i omgivelserne (forslag)']}")
@@ -726,6 +757,7 @@ def koer_kontekst(gpkg_sti, df=None, mp=None, log=print, trin=None, afbrudt=None
             f"{r['Retning']}")
     for r in ts:
         log(f"    {r['Artsgruppe']:<44} grupper: {r['Adskilte grupper pladsen kan forbinde']}")
+    log(f"    Huller uden for matriklen (til orientering): {len(uden_for)}")
     log(f"    Ledelinjer: {len(linjer)}, forslag til nye: {len(forslag)}, "
         f"bindinger på arealet: {len(binder)}")
     log(f"\n  Gemt: {filer['xlsx']}\n         {filer['gpkg']}")
@@ -737,9 +769,14 @@ def koer_kontekst(gpkg_sti, df=None, mp=None, log=print, trin=None, afbrudt=None
 # FILER
 # =============================================================================
 def skriv_kontekst_gpkg(sti, plads, habitater, linjer, forslag, forbindelser, binder, om,
-                        terr=None):
+                        terr=None, uden_for=None):
     gpkg.ny_fil(sti)
     stile = {}
+    if uden_for:
+        geo.skriv_lag(sti, "huller_uden_for_matriklen", uden_for,
+                      [("type", str), ("laengde_m", float), ("forbinder", str),
+                       ("begrundelse", str)], "LineString")
+        stile["huller_uden_for_matriklen"] = stil.qml_linje((150, 150, 150), 0.6, stiplet=True)
     if terr:
         if terr["fugtighed"]:
             geo.skriv_lag(sti, "terraen_fugtighed", terr["fugtighed"],
@@ -803,7 +840,7 @@ def skriv_kontekst_gpkg(sti, plads, habitater, linjer, forslag, forbindelser, bi
 
 
 def skriv_kontekst_excel(sti, titel, naermeste, ts, forslag, binder, om, mtx=None,
-                         terr_punkter=None):
+                         terr_punkter=None, uden_for=None):
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font
     wb = Workbook()
@@ -844,8 +881,13 @@ def skriv_kontekst_excel(sti, titel, naermeste, ts, forslag, binder, om, mtx=Non
         ombryd=("Vurdering", "Relevante trædestenshabitater på pladsen", "Kildehabitater"))
     ark("Forslag til ledelinjer", forslag,
         ["type", "laengde_m", "forbinder", "artsgrupper", "begrundelse"],
-        "Forslag til nye ledelinjer (kandidater; se laget 'forslag')",
+        "Forslag til nye ledelinjer på pladsen (kandidater; se laget 'forslag')",
         ombryd=("begrundelse", "artsgrupper"))
+    if uden_for:
+        ark("Huller uden for matriklen", uden_for,
+            ["type", "laengde_m", "forbinder", "begrundelse"],
+            "Huller i ledelinjer uden for matriklen (til orientering; kræver aftale med "
+            "naboen)", ombryd=("begrundelse",))
     ark("Bindinger", binder, ["Binding", "Navn/type", "På arealet"],
         "Bindinger på arealet")
     ark("Om analysen", [{"Emne": k, "Værdi": v} for k, v in om.items()], ["Emne", "Værdi"],

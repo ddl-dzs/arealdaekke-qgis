@@ -113,7 +113,7 @@ def test_koer_kontekst_skriver_filer(tmp_path):
             return []
 
     f = kontekst.koer_kontekst(sti, mp=FalskMP(), log=lambda *_: None)
-    assert os.path.basename(f["xlsx"]) == "CAMP_naturkontekst_v1_3.xlsx"
+    assert os.path.basename(f["xlsx"]) == "CAMP_naturkontekst_v1_4.xlsx"
     lag = geo.lagnavne_i_fil(f["gpkg"])
     for navn in ("habitater", "ledelinjer", "buffere", "matrikel", "bindinger_linjer"):
         assert navn in lag, navn
@@ -182,3 +182,18 @@ def test_traedestensmatrix():
     assert r["Vand"]["Status i omgivelserne (forslag)"] == "Mangler ≤ 1 km"
     assert r["Ledelinjer"]["Status i omgivelserne (forslag)"] == "Findes ved skellet"
     assert r["Tørt"]["På pladsen i dag"].startswith("1,84 ha græs")
+
+
+def test_forslag_uden_for_matriklen_er_til_orientering():
+    # Hul helt på naboens areal, hul der går 10 m ind på pladsen, og et skelforslag
+    f = [{"type": "Luk hul i ledelinje", "laengde_m": 40, "forbinder": "a", "artsgrupper": "",
+          "begrundelse": "Hul.", "geometry": LineString([(-20, 110), (20, 110)])},
+         {"type": "Luk hul i ledelinje", "laengde_m": 30, "forbinder": "b", "artsgrupper": "",
+          "begrundelse": "Hul.", "geometry": LineString([(50, 120), (50, 90)])},
+         {"type": "Beplant skel", "laengde_m": 50, "forbinder": "c", "artsgrupper": "",
+          "begrundelse": "Skel.", "geometry": LineString([(0, 0), (50, 0)])}]
+    paa, uden = kontekst.opdel_efter_matrikel(f, PLADS)
+    assert [x["type"] for x in uden] == ["Hul uden for matriklen"]
+    assert [x["forbinder"] for x in paa] == ["b", "c"]
+    assert paa[0]["laengde_m"] == pytest.approx(10.5, abs=0.6)
+    assert "fortsætter 20 m uden for" in paa[0]["begrundelse"]

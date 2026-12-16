@@ -1,4 +1,4 @@
-# Arealdække – QGIS-plugin (v6.4)
+# Arealdække – QGIS-plugin (v6.5)
 
 Arealfordeling pr. ejendom set oppefra – bygning, befæstet, græs, hæk/bede/bytræer,
 krat og trægrupper, store træer og vand – ud fra åbne data fra Datafordeleren
@@ -9,7 +9,7 @@ QGIS' Værktøjskasse, med lagene lagt direkte i projektet.
 ## Installation i QGIS (3.28 eller nyere)
 
 1. *Plugins → Administrér og installér plugins → Installér fra ZIP* → vælg
-   `arealdaekke_v6_4.zip`.
+   `arealdaekke_v6_5.zip`.
 2. Plugin'et bruger scipy, shapely (2.x) og openpyxl. Mangler en af dem, siger værktøjet
    det. Installér dem (Windows) i **OSGeo4W Shell** fra Start-menuen:
    ```bash
@@ -60,11 +60,13 @@ Uden nøgle bruges kun Miljøportalen (værktøjet siger det i loggen).
 - **Ledelinjer** (hæk/læhegn/trærække fundet fra højdemodel + NDVI, skovbryn, diger,
   vandløb) og **forslag**: luk huller ≤ 60 m, ny ledelinje gennem pladsen (billigste
   rute uden om bygninger/befæstet), beplant skel.
+- Forslag gælder kun pladsens egen grund; huller i ledelinjer på naboens areal står
+  til orientering i laget og arket *Huller uden for matriklen*.
 - **Bindinger** (§3, fredning, Natura 2000, beskyttelseslinjer).
 - **Terræn på arealet** (højdemodellen, kræver nøgle): lavninger, fugtighedsindeks
   (relativt mål inden for pladsen) og sydvendte skrænter uden skygge.
 
-Resultat ved siden af arealdække-filen: `<navn>_naturkontekst_v1_3.gpkg` og `.xlsx`
+Resultat ved siden af arealdække-filen: `<navn>_naturkontekst_v1_4.gpkg` og `.xlsx`
 (ark: Trædestensmatrix – levestedstype × 300 m / 1 km med status, tiltag og plads til egen vurdering – samt bilagene Nærmeste habitater, Trædesten pr. artsgruppe, Forslag til ledelinjer, Bindinger, Om analysen).
 Rækkevidder og trædestenstiltag pr. artsgruppe står i `kontekst_parametre.py`; de er
 faglige skøn, som bør vurderes og tilpasses i den konkrete sag.
